@@ -1,16 +1,33 @@
 #!/bin/sh
+# Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
 # Buildroot post-build hook. $1 is the target rootfs.
 # Publishes os-release and makes sure ai-os-init is PID 1.
 set -eu
 
 TARGET_DIR=$1
 
-cat > "${TARGET_DIR}/etc/os-release" <<'EOF'
+mkdir -p "${TARGET_DIR}/usr/lib" "${TARGET_DIR}/etc"
+cat > "${TARGET_DIR}/usr/lib/os-release" <<'EOF'
 NAME="AI Native OS"
-ID=ai-native-os
-VERSION="0.1.0-phase1"
-VERSION_ID=0.1.0-phase1
-PRETTY_NAME="AI Native OS phase 1"
+ID=aios
+VERSION="0.3.0-phase3"
+VERSION_ID=0.3.0-phase3
+PRETTY_NAME="AI Native OS, by Axe's Era Enterprises"
+HOME_URL="https://www.gauharaxe.org"
+VENDOR_NAME="Axe's Era Enterprises"
+VENDOR_URL="https://www.gauharaxe.org"
+EOF
+ln -sfn ../usr/lib/os-release "${TARGET_DIR}/etc/os-release"
+
+cat > "${TARGET_DIR}/etc/issue" <<'EOF'
+AI Native OS, by Axe's Era Enterprises
+https://www.gauharaxe.org
+
+EOF
+
+cat > "${TARGET_DIR}/etc/motd" <<'EOF'
+AI Native OS, by Axe's Era Enterprises
+https://www.gauharaxe.org
 EOF
 
 if [ ! -f "${TARGET_DIR}/sbin/ai-os-init" ]; then

@@ -1,5 +1,7 @@
 # AI Native OS
 
+Built by Axe's Era Enterprises — https://www.gauharaxe.org
+
 AI Native OS is an AI-first operating system. It uses the Linux kernel. Everything above the kernel is ours: init, shell, and the system services that will eventually remember context, run an agent, schedule models, and record every AI action so it can be seen and undone.
 
 There is no Android or AOSP userspace, and no GNOME or KDE. A neural processing unit is optional. The system is meant to run on ordinary PCs. QEMU is the first target, then Raspberry Pi 5, then phones that already boot mainline Linux.
@@ -93,4 +95,6 @@ The image gives you a root shell on the serial port and does not start a network
 
 ## License
 
-TODO: a license has not been chosen. Until a `LICENSE` file exists, do not treat this tree as published under an open-source license, and do not add one without the owner's decision.
+Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
+
+TODO: a license has not been chosen. Until a `LICENSE` file exists, do not treat this tree as published under an open-source license, and do not add one without the owner's decision. See `NOTICE`. Linux, BusyBox, llama.cpp, and the SmolLM2 weights keep their own licenses.

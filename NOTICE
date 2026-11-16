@@ -1,0 +1,16 @@
+AI Native OS
+Copyright (C) 2026 Axe's Era Enterprises
+https://www.gauharaxe.org
+
+This notice covers the AI Native OS sources in this repository: init, the
+aios shell, the audit daemon, the model scheduler, the Buildroot board and
+package files we wrote, and the scripts. A license for those sources has
+not been chosen yet.
+
+Third-party components keep their own license files and notices. This
+NOTICE does not replace them:
+
+- Linux kernel
+- BusyBox
+- llama.cpp (MIT)
+- SmolLM2-135M-Instruct weights (Apache-2.0), downloaded by scripts/fetch-model.sh and not stored in git

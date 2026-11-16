@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
 # In-guest smoke test for the permission and audit layer.
 # POSIX sh for BusyBox ash. Prints SMOKE_* markers and then powers off.
 

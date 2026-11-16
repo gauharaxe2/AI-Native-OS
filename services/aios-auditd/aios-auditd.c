@@ -1,3 +1,4 @@
+/* Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org */
 #define _GNU_SOURCE
 
 #include "sha256.h"
