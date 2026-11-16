@@ -1,8 +1,9 @@
 #!/bin/sh
-# aios — status and audit CLI for AI Native OS.
-# POSIX sh for BusyBox ash. No model runtime.
+# Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
+# aios — status, audit, and local model CLI for AI Native OS.
+# POSIX sh for BusyBox ash.
 
-VERSION=0.3.0-phase3
+VERSION=0.4.0-phase4
 
 status() {
     hostname_value=$(hostname 2>/dev/null || printf '%s' unknown)
@@ -33,6 +34,8 @@ status() {
     fi
 
     printf '%s\n' "AI Native OS ${VERSION}"
+    printf '%s\n' "vendor:    Axe's Era Enterprises"
+    printf '%s\n' "home:      https://www.gauharaxe.org"
     printf '%s\n' "hostname:  ${hostname_value}"
     printf '%s\n' "kernel:    ${kernel_value}"
     printf '%s\n' "arch:      ${arch_value}"
@@ -64,10 +67,20 @@ status() {
         audit_value="not running"
     fi
 
+    agent_bin=/usr/lib/aios/aios-agent
+    if [ ! -x "$agent_bin" ]; then
+        agent_bin=$(dirname "$0")/aios-agent
+    fi
+    if [ -x "$agent_bin" ]; then
+        agent_value=installed
+    else
+        agent_value="not installed"
+    fi
+
     printf '%s\n' "model:     ${model_name}"
     printf '%s\n' "services:"
     printf '%s\n' "  memory     not installed"
-    printf '%s\n' "  agent      not installed"
+    printf '%s\n' "  agent      ${agent_value}"
     printf '%s\n' "  scheduler  ${scheduler_value}"
     printf '%s\n' "  audit      ${audit_value}"
     printf '%s\n' "  voice      not installed"
@@ -82,12 +95,15 @@ need_audit() {
 
 usage() {
     cat <<'EOF'
-aios — AI Native OS status, audit, and local model tool (phase 3)
+aios — AI Native OS status, audit, model, and agent tool
 
 Usage:
   aios                         print system status
   aios status                  print system status
   aios version                 print the aios version
+  aios skills                  list registered skills
+  aios do [--dry-run] "<request>"
+                               choose a skill and run it through the audit log
   aios audit list              list the hash-chained audit log
   aios audit show <id>         print one audit record
   aios audit verify            check the hash chain
@@ -114,6 +130,8 @@ case "${1:-status}" in
         ;;
     version|--version|-V)
         printf '%s\n' "aios ${VERSION}"
+        printf '%s\n' "Axe's Era Enterprises"
+        printf '%s\n' "https://www.gauharaxe.org"
         ;;
     help|-h|--help)
         usage
@@ -167,6 +185,29 @@ case "${1:-status}" in
             exit 1
         fi
         aios-model status
+        ;;
+    skills)
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        if [ ! -x "$agent" ]; then
+            printf '%s\n' "aios: agent is not installed" >&2
+            exit 1
+        fi
+        "$agent" list
+        ;;
+    do)
+        shift
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        if [ ! -x "$agent" ]; then
+            printf '%s\n' "aios: agent is not installed" >&2
+            exit 1
+        fi
+        "$agent" do "$@"
         ;;
     ask)
         shift

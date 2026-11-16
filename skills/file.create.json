@@ -1,0 +1,1 @@
+{"name":"file.create","description":"Create a text file","arguments":"path","action":"file.create","risk":"low","exec":"audit"}

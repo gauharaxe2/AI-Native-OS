@@ -4,7 +4,8 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
-trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$work"; rm -f "$file" "$file2"' EXIT
+sort_dir="/tmp/aios-sort-$$"
+trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$work" "$sort_dir"; rm -f "$file" "$file2"' EXIT
 
 gcc -std=c11 -Wall -Wextra -Werror -Wno-format-truncation -O2 \
     -o "$work/aios-auditd" \
@@ -96,6 +97,29 @@ grep -q 'model.cloud' "$work/cloud.out"
 cloud_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/cloud.out" | head -n 1)
 "$work/aios-audit" deny "$cloud_id" | grep -q 'denied by user'
 wait "$cloud_child"
+
+mkdir -p "$sort_dir"
+printf '%s\n' hello > "$sort_dir/a.txt"
+printf '%s\n' img > "$sort_dir/b.jpg"
+"$work/aios-audit" request file.sort "$sort_dir" > "$work/sort.out" &
+sort_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/sort.out"; then
+        break
+    fi
+    sleep 0.05
+done
+grep -q 'file.sort' "$work/sort.out"
+sort_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/sort.out" | head -n 1)
+"$work/aios-audit" approve "$sort_id" | grep -q '^allowed '
+wait "$sort_child"
+test -f "$sort_dir/docs/a.txt"
+test -f "$sort_dir/images/b.jpg"
+sort_exec=$(sed -n 's/^allowed id=\([0-9][0-9]*\).*/\1/p' "$work/sort.out" | head -n 1)
+"$work/aios-audit" undo "$sort_exec" | grep -q 'restored '
+test -f "$sort_dir/a.txt"
+test -f "$sort_dir/b.jpg"
+test ! -f "$sort_dir/docs/a.txt"
 
 "$work/aios-audit" list | grep -q 'file.create'
 "$work/aios-audit" list | grep -q 'model.local'

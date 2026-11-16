@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
 # ai-os-init — PID 1 for AI Native OS.
 # Mounts the virtual filesystems, starts aios-auditd, prints the banner,
 # and respawns a shell. POSIX sh for BusyBox ash.

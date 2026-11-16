@@ -1,0 +1,1 @@
+{"name":"sys.info","description":"Show disk, memory, uptime, or model status","arguments":"topic","action":"sys.info","risk":"low","exec":"local"}

@@ -1,3 +1,4 @@
+/* Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org */
 #define _GNU_SOURCE
 
 #include <ctype.h>
@@ -351,7 +352,7 @@ static int infer(const char *user_prompt, char *answer, size_t answerlen, char *
 		return -1;
 	}
 	snprintf(formatted, sizeof formatted,
-		"<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
+		"<|im_start|>system\nYou are the AI Native OS assistant, built by Axe's Era Enterprises.<|im_end|>\n"
 		"<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n",
 		user_prompt);
 	if (json_escape(formatted, escaped_prompt, sizeof escaped_prompt) != 0) {

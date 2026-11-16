@@ -155,6 +155,11 @@ def marker_ok(data: bytes) -> bool:
         b"SMOKE_ASK_OK",
         b"SMOKE_CLOUD_OK",
         b"SMOKE_CLOUD_DISABLED_OK",
+        b"SMOKE_NOTE_OK",
+        b"SMOKE_SORT_OK",
+        b"SMOKE_SORT_UNDO_OK",
+        b"SMOKE_DELETE_ASK_OK",
+        b"path: fallback",
         b"audit      running",
         b"scheduler  running",
     )

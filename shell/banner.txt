@@ -1,8 +1,8 @@
 ========================================
-  AI Native OS
-  phase 2 — permission and audit
+  AI Native OS, by Axe's Era Enterprises
+  https://www.gauharaxe.org
   init:   ai-os-init
   status: aios status
-  audit:  aios audit list
+  ask:    aios ask "..."
   halt:   poweroff -f
 ========================================

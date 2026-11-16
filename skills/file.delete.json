@@ -1,0 +1,1 @@
+{"name":"file.delete","description":"Delete a file after keeping a backup","arguments":"path","action":"file.delete","risk":"high","exec":"audit"}
