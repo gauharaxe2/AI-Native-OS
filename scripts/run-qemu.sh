@@ -100,12 +100,12 @@ QEMU_ARGS=(
     -kernel "$KERNEL"
     -append "$APPEND"
     -drive "file=${ROOTFS},if=none,format=raw,id=hd0"
-    -device virtio-blk-device,drive=hd0
+    -device virtio-blk-pci,drive=hd0
 )
 if [[ -f "$MODEL_IMG" ]]; then
     QEMU_ARGS+=(
         -drive "file=${MODEL_IMG},if=none,format=raw,id=hd1"
-        -device virtio-blk-device,drive=hd1
+        -device virtio-blk-pci,drive=hd1
     )
 fi
 
@@ -154,6 +154,7 @@ def marker_ok(data: bytes) -> bool:
         b"SMOKE_MODEL_OK",
         b"SMOKE_ASK_OK",
         b"SMOKE_CLOUD_OK",
+        b"SMOKE_CLOUD_DISABLED_OK",
         b"audit      running",
         b"scheduler  running",
     )

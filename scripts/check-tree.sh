@@ -19,6 +19,7 @@ required=(
     services/aios-auditd/sha256.h
     services/aios-auditd/policy.conf
     services/aios-modeld/aios-modeld.c
+    services/aios-modeld/cloud.conf
     shell/README.md
     shell/aios
     shell/banner.txt

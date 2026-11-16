@@ -57,6 +57,9 @@ if [ -x /usr/sbin/aios-auditd ]; then
     done
 fi
 
+# llama-server binds 127.0.0.1. That address does not exist until loopback is up.
+ifconfig lo 127.0.0.1 up 2>/dev/null || true
+
 if [ -x /usr/sbin/aios-modeld ]; then
     /usr/sbin/aios-modeld &
 fi

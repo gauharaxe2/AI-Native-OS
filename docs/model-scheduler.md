@@ -20,7 +20,7 @@ The git tree does not contain a model. `scripts/fetch-model.sh` downloads one an
 
 `aios ask "..."` asks the audit daemon for `model.local` as actor `user`. The default policy allows that risk level and appends a record whose result is `permitted` and whose undo is `irreversible`. Only after that record is written does the scheduler format a short SmolLM2 chat prompt and call `llama-server`.
 
-`aios request model.cloud <target>` is `ask`. The daemon records `pending` and waits. Nothing is sent off the machine. Approve or deny it like any other pending action; approving still does not contact a cloud.
+`aios cloud status` reads `/etc/aios/cloud.conf`. With `api_key` empty it prints that the backend is disabled. `aios cloud "<prompt>"` and `aios request model.cloud <target>` are `ask`: the audit log records `pending` until `aios approve` or `aios deny`. After approval, an empty key still returns `cloud backend disabled: api_key is unset in /etc/aios/cloud.conf`. A filled key does not open a network connection in this phase.
 
 `aios model status` prints `state:` (`missing`, `loading`, `ready`, or `failed`) and `model:`. `aios status` shows the scheduler as running once the socket answers, and it shows the GGUF file name on the `model:` line.
 

@@ -106,6 +106,12 @@ fi
 printf '%s\n' "SMOKE_ASK_SECONDS=$((ask_end - ask_start))"
 printf '%s\n' "SMOKE_ASK_OK"
 
+printf '%s\n' "--- cloud status ---"
+aios cloud status > /tmp/smoke-cloud-status.out || true
+cat /tmp/smoke-cloud-status.out
+grep 'api_key is unset' /tmp/smoke-cloud-status.out >/dev/null || fail "cloud key error missing"
+printf '%s\n' "SMOKE_CLOUD_DISABLED_OK"
+
 printf '%s\n' "--- model.cloud pending ---"
 aios request model.cloud demo > /tmp/smoke-cloud.out &
 i=0

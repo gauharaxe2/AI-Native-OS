@@ -21,6 +21,8 @@ endef
 define AIOS_MODELD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/aios-modeld $(TARGET_DIR)/usr/sbin/aios-modeld
 	ln -sfn ../sbin/aios-modeld $(TARGET_DIR)/usr/bin/aios-model
+	$(INSTALL) -D -m 0644 $(AIOS_REPO)/services/aios-modeld/cloud.conf \
+		$(TARGET_DIR)/etc/aios/cloud.conf
 endef
 
 $(eval $(generic-package))

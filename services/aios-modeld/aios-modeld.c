@@ -26,7 +26,7 @@ static char g_llama[256] = "/usr/bin/llama-server";
 static char g_model_path[512];
 static char g_model_name[256];
 static char g_state[16] = "missing";
-static int g_predict = 24;
+static int g_predict = 16;
 static pid_t g_server = -1;
 
 static const char *base_name(const char *path)
@@ -252,7 +252,28 @@ static void refresh_state(void)
 		snprintf(g_state, sizeof g_state, "loading");
 }
 
-static int audit_local(const char *prompt, char *err, size_t errlen)
+static int cloud_key_set(void)
+{
+	FILE *file;
+	char line[256];
+
+	file = fopen("/etc/aios/cloud.conf", "r");
+	if (file == NULL)
+		return 0;
+	while (fgets(line, sizeof line, file) != NULL) {
+		if (strncmp(line, "api_key=", 8) == 0) {
+			char *value = line + 8;
+			fclose(file);
+			while (*value == ' ' || *value == '\t')
+				value++;
+			return *value != '\0' && *value != '\n' && *value != '#';
+		}
+	}
+	fclose(file);
+	return 0;
+}
+
+static int audit_action(const char *action, const char *prompt, char *err, size_t errlen)
 {
 	int fd;
 	struct sockaddr_un addr;
@@ -269,8 +290,8 @@ static int audit_local(const char *prompt, char *err, size_t errlen)
 		return -1;
 	}
 	snprintf(payload, sizeof payload,
-		"{\"op\":\"request\",\"actor\":\"user\",\"action\":\"model.local\",\"target\":\"%s\"}\n",
-		escaped);
+		"{\"op\":\"request\",\"actor\":\"user\",\"action\":\"%s\",\"target\":\"%s\"}\n",
+		action, escaped);
 	fd = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (fd < 0) {
 		snprintf(err, errlen, "audit socket failed");
@@ -290,27 +311,30 @@ static int audit_local(const char *prompt, char *err, size_t errlen)
 		snprintf(err, errlen, "audit write failed");
 		return -1;
 	}
-	while (n + 1 < sizeof line) {
-		char c;
-		ssize_t r = read(fd, &c, 1);
-		if (r <= 0)
-			break;
-		if (c == '\n') {
-			line[n] = '\0';
-			break;
+	for (;;) {
+		n = 0;
+		while (n + 1 < sizeof line) {
+			char c;
+			ssize_t r = read(fd, &c, 1);
+			if (r <= 0) {
+				close(fd);
+				snprintf(err, errlen, "audit gave no reply");
+				return -1;
+			}
+			if (c == '\n') {
+				line[n] = '\0';
+				break;
+			}
+			line[n++] = c;
 		}
-		line[n++] = c;
-	}
-	close(fd);
-	if (n == 0) {
-		snprintf(err, errlen, "audit gave no reply");
+		if (strstr(line, "\"state\":\"pending\"") != NULL)
+			continue;
+		close(fd);
+		if (strstr(line, "\"state\":\"allowed\"") != NULL)
+			return 0;
+		snprintf(err, errlen, "%s was not allowed", action);
 		return -1;
 	}
-	if (strstr(line, "\"state\":\"allowed\"") == NULL) {
-		snprintf(err, errlen, "model.local was not allowed");
-		return -1;
-	}
-	return 0;
 }
 
 static int infer(const char *user_prompt, char *answer, size_t answerlen, char *err, size_t errlen)
@@ -417,7 +441,7 @@ static void handle_ask(int fd, const char *prompt)
 	char line[LINE_MAX];
 
 	refresh_state();
-	if (audit_local(prompt, err, sizeof err) != 0) {
+	if (audit_action("model.local", prompt, err, sizeof err) != 0) {
 		reply_error(fd, err);
 		return;
 	}
@@ -431,6 +455,21 @@ static void handle_ask(int fd, const char *prompt)
 	}
 	snprintf(line, sizeof line, "{\"ok\":true,\"answer\":\"%s\"}", esc);
 	send_line(fd, line);
+}
+
+static void handle_cloud(int fd, const char *prompt)
+{
+	char err[256];
+
+	if (audit_action("model.cloud", prompt, err, sizeof err) != 0) {
+		reply_error(fd, err);
+		return;
+	}
+	if (!cloud_key_set()) {
+		reply_error(fd, "cloud backend disabled: api_key is unset in /etc/aios/cloud.conf");
+		return;
+	}
+	reply_error(fd, "cloud backend is not implemented");
 }
 
 static void handle_line(int fd, char *line)
@@ -461,6 +500,21 @@ static void handle_line(int fd, char *line)
 			return;
 		}
 		handle_ask(fd, text);
+		return;
+	}
+	if (strncmp(op, "cloud\"", 6) == 0) {
+		char text[800];
+		prompt = strstr(line, "\"prompt\":\"");
+		if (prompt == NULL) {
+			reply_error(fd, "missing prompt");
+			return;
+		}
+		prompt += strlen("\"prompt\":\"");
+		if (json_unescape(prompt, text, sizeof text) != 0) {
+			reply_error(fd, "bad prompt");
+			return;
+		}
+		handle_cloud(fd, text);
 		return;
 	}
 	reply_error(fd, "unknown op");
@@ -649,6 +703,33 @@ int main(int argc, char **argv)
 		return cmd_status();
 	if (argc >= 3 && strcmp(argv[1], "ask") == 0)
 		return cmd_ask(argv[2]);
-	fprintf(stderr, "usage: aios-model status | aios-model ask <prompt>\n");
+	if (argc >= 3 && strcmp(argv[1], "cloud") == 0) {
+		char payload[1200];
+		char escaped[900];
+		char line[LINE_MAX];
+		const char *p;
+		if (json_escape(argv[2], escaped, sizeof escaped) != 0) {
+			fprintf(stderr, "aios-model: prompt too long\n");
+			return 1;
+		}
+		snprintf(payload, sizeof payload, "{\"op\":\"cloud\",\"prompt\":\"%s\"}", escaped);
+		if (rpc(payload, line, sizeof line) != 0) {
+			fprintf(stderr, "aios-model: scheduler is not running\n");
+			return 1;
+		}
+		if (strstr(line, "\"ok\":false") != NULL) {
+			p = strstr(line, "\"error\":\"");
+			if (p != NULL) {
+				char err[300];
+				p += strlen("\"error\":\"");
+				if (json_unescape(p, err, sizeof err) == 0)
+					fprintf(stderr, "aios-model: %s\n", err);
+			}
+			return 1;
+		}
+		printf("cloud: allowed, but no backend is implemented\n");
+		return 0;
+	}
+	fprintf(stderr, "usage: aios-model status | aios-model ask <prompt> | aios-model cloud <prompt>\n");
 	return 2;
 }

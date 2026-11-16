@@ -98,6 +98,8 @@ Usage:
   aios undo <id>               reverse a recorded action, when it has undo info
   aios model status            show whether the local model is loaded
   aios ask "<prompt>"          run a local prompt (logged as model.local)
+  aios cloud status            show whether a cloud API key is set
+  aios cloud "<prompt>"        ask to use a cloud model (needs approval; errors if no key)
   aios help                    print this help
 
 Requests are attributed to actor "agent". approve, deny, and undo use actor "user".
@@ -177,6 +179,26 @@ case "${1:-status}" in
             exit 1
         fi
         aios-model ask "$1"
+        ;;
+    cloud)
+        shift
+        if [ "${1:-}" = status ] || [ -z "${1:-}" ]; then
+            key=""
+            if [ -r /etc/aios/cloud.conf ]; then
+                key=$(sed -n 's/^api_key=//p' /etc/aios/cloud.conf | head -n 1)
+            fi
+            if [ -z "$key" ]; then
+                printf '%s\n' "cloud: disabled (api_key is unset in /etc/aios/cloud.conf)"
+                exit 1
+            fi
+            printf '%s\n' "cloud: api_key is set, but the network client is not implemented"
+            exit 0
+        fi
+        if ! command -v aios-model >/dev/null 2>&1; then
+            printf '%s\n' "aios: aios-model is not installed" >&2
+            exit 1
+        fi
+        aios-model cloud "$1"
         ;;
     *)
         printf '%s\n' "aios: unknown command '$1'" >&2
