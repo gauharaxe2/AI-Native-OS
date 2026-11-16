@@ -29,7 +29,21 @@ fi
 
 printf '%s\n' booted > /run/aios/init.state
 
-mkdir -p /var/lib/aios/backups
+mkdir -p /var/lib/aios/backups /var/lib/aios/models
+# The model disk is a second virtio volume. Its kernel name is not stable,
+# so mount the volume that actually contains a GGUF.
+for dev in /dev/vda /dev/vdb /dev/vdc; do
+    if [ ! -b "$dev" ]; then
+        continue
+    fi
+    if mount -t ext4 "$dev" /var/lib/aios/models 2>/dev/null; then
+        if ls /var/lib/aios/models/*.gguf >/dev/null 2>&1; then
+            break
+        fi
+        umount /var/lib/aios/models 2>/dev/null || true
+    fi
+done
+
 if [ -x /usr/sbin/aios-auditd ]; then
     /usr/sbin/aios-auditd &
     i=0
@@ -41,6 +55,13 @@ if [ -x /usr/sbin/aios-auditd ]; then
         fi
         sleep 1
     done
+fi
+
+# llama-server binds 127.0.0.1. That address does not exist until loopback is up.
+ifconfig lo 127.0.0.1 up 2>/dev/null || true
+
+if [ -x /usr/sbin/aios-modeld ]; then
+    /usr/sbin/aios-modeld &
 fi
 
 if [ -r /usr/share/aios/banner.txt ]; then
