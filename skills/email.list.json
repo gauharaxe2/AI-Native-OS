@@ -1,0 +1,1 @@
+{"name":"email.list","description":"List email when a mailbox is configured","arguments":"query","action":"net.email.list","risk":"low","exec":"audit"}

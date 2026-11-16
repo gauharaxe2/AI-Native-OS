@@ -1,0 +1,1 @@
+{"name":"search.notes","description":"Search notes by name and content","arguments":"query","action":"search.notes","risk":"low","exec":"local"}

@@ -1,0 +1,1 @@
+{"name":"email.read","description":"Read email when a mailbox is configured","arguments":"query","action":"net.email.read","risk":"low","exec":"audit"}

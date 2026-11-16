@@ -3,6 +3,50 @@
 # Skill registry and agent loop. Every skill call goes through aios-audit.
 # POSIX sh for BusyBox ash. Model output is never passed to a shell.
 
+connectors_dir() {
+    if [ -n "${AIOS_CONNECTORS:-}" ] && [ -d "$AIOS_CONNECTORS" ]; then
+        printf '%s\n' "$AIOS_CONNECTORS"
+        return
+    fi
+    if [ -d /usr/lib/aios/connectors ]; then
+        printf '%s\n' /usr/lib/aios/connectors
+        return
+    fi
+    here=$(dirname "$0")
+    if [ -d "$here/../connectors" ]; then
+        printf '%s\n' "$here/../connectors"
+        return
+    fi
+    printf '%s\n' /usr/lib/aios/connectors
+}
+
+cmd_connectors() {
+    dir=$(connectors_dir)
+    secrets=${AIOS_SECRETS_DIR:-/var/lib/aios/secrets}
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        name=$(json_field "$file" name)
+        auth=$(json_field "$file" auth)
+        actions=$(json_field "$file" actions)
+        if [ -s "$secrets/$name" ]; then
+            status=configured
+        else
+            status="not configured"
+        fi
+        printf '%s  auth=%s  status=%s\n' "$name" "$auth" "$status"
+        printf '%s\n' "$actions" | tr ',' '\n' | while IFS= read -r spec; do
+            [ -n "$spec" ] || continue
+            act=${spec%%:*}
+            rest=${spec#*:}
+            audit=${rest%%:*}
+            rest=${rest#*:}
+            risk=${rest%%:*}
+            mode=${rest#*:}
+            printf '  %s  action=%s  risk=%s  %s\n' "$act" "$audit" "$risk" "$mode"
+        done
+    done
+}
+
 skills_dir() {
     if [ -n "${AIOS_SKILLS:-}" ] && [ -d "$AIOS_SKILLS" ]; then
         printf '%s\n' "$AIOS_SKILLS"
@@ -76,7 +120,7 @@ build_target() {
         "")
             printf '%s\n' "-"
             ;;
-        path|name|topic|target)
+        path|name|topic|target|text|query)
             if [ $# -lt 1 ] || [ -z "$1" ]; then
                 printf '%s\n' "aios-agent: missing $arguments" >&2
                 return 1
@@ -121,7 +165,11 @@ cmd_exec() {
         printf '%s\n' "$line" >> "$log"
     done
     if [ "$kind" = local ] && grep -q '^allowed ' "$log"; then
-        run_local "$action" "$target"
+        if grep -q 'memory disabled' "$log"; then
+            printf '%s\n' "memory: disabled"
+        else
+            run_local "$action" "$target"
+        fi
     fi
     if grep -q '^allowed ' "$log"; then
         rm -f "$log"
@@ -211,7 +259,141 @@ run_local() {
             body=$(dd if="$target" bs=400 count=1 2>/dev/null)
             aios-model ask "Fix grammar and spelling. Reply with the corrected text only. Text: ${body}"
             ;;
+        memory.recall)
+            memory_hits "$target" | sort -u
+            ;;
+        memory.list)
+            memory_dump
+            ;;
+        search.files)
+            search_files "$target"
+            ;;
+        search.notes)
+            search_tree /var/lib/aios/notes "$target"
+            ;;
+        search.memory)
+            if ! memory_on; then
+                printf '%s\n' "memory: disabled"
+                return 0
+            fi
+            memory_hits "$target" | sort -u
+            ;;
     esac
+}
+
+search_tree() {
+    root=$1
+    query=$2
+    if [ ! -d "$root" ] || [ -z "$query" ]; then
+        return 0
+    fi
+    find "$root" -type f 2>/dev/null | head -n 200 | while IFS= read -r file; do
+        base=$(basename "$file")
+        if printf '%s' "$base" | grep -i -q -F "$query"; then
+            printf '%s\n' "$file"
+            continue
+        fi
+        if grep -i -q -F "$query" "$file" 2>/dev/null; then
+            printf '%s\n' "$file"
+        fi
+    done | head -n 20
+}
+
+search_files() {
+    query=$1
+    case "$query" in
+        /tmp/*|/root/*|/var/lib/aios/notes/*|/var/lib/aios/todos/*|/var/lib/aios/drafts/*)
+            search_tree "$query" "$query"
+            return
+            ;;
+    esac
+    found=0
+    for root in /root /tmp /var/lib/aios/notes /var/lib/aios/todos /var/lib/aios/drafts; do
+        if [ -d "$root" ]; then
+            search_tree "$root" "$query"
+            found=1
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        printf '%s\n' "search: no allowed folders"
+    fi
+}
+
+memory_file() {
+    printf '%s\n' "${AIOS_MEMORY_FILE:-/var/lib/aios/memory/memories.jsonl}"
+}
+
+memory_on() {
+    conf=${AIOS_MEMORY_CONF:-/etc/aios/memory.conf}
+    if [ ! -r "$conf" ]; then
+        return 0
+    fi
+    val=$(sed -n 's/^enabled=//p' "$conf" | head -n 1)
+    case "$val" in
+        0|off|no|false) return 1 ;;
+    esac
+    return 0
+}
+
+memory_dump() {
+    file=$(memory_file)
+    if [ ! -f "$file" ]; then
+        printf '%s\n' "memory: none"
+        return 0
+    fi
+    found=0
+    while IFS= read -r line; do
+        case "$line" in
+            *"	1") continue ;;
+        esac
+        id=$(printf '%s' "$line" | cut -f 1)
+        text=$(printf '%s' "$line" | cut -f 2)
+        [ -n "$text" ] || continue
+        printf '%s\n' "$id $text"
+        found=1
+    done < "$file"
+    if [ "$found" -eq 0 ]; then
+        printf '%s\n' "memory: none"
+    fi
+}
+
+memory_hits() {
+    file=$(memory_file)
+    [ -f "$file" ] || return 0
+    words=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' ' ')
+    for w in $words; do
+        n=$(printf '%s' "$w" | wc -c)
+        if [ "$n" -lt 5 ]; then
+            continue
+        fi
+        grep -i -F "$w" "$file" 2>/dev/null | while IFS= read -r line; do
+            case "$line" in
+                *"	1") continue ;;
+            esac
+            printf '%s\n' "$(printf '%s' "$line" | cut -f 2)"
+        done
+    done
+}
+
+cmd_context() {
+    if ! memory_on; then
+        return 0
+    fi
+    if ! command -v aios-audit >/dev/null 2>&1; then
+        return 0
+    fi
+    short=$(printf '%s' "$1" | cut -c 1-160)
+    out=$(aios-audit request memory.recall "$short" 2>/dev/null) || return 0
+    printf '%s\n' "$out" | grep -q '^allowed ' || return 0
+    printf '%s\n' "$out" | grep -q 'memory disabled' && return 0
+    hits=$(memory_hits "$1" | sort -u | head -n 3)
+    if [ -z "$hits" ]; then
+        return 0
+    fi
+    printf '%s\n' "$hits" | while IFS= read -r text; do
+        [ -n "$text" ] || continue
+        printf 'Memory: %s\n' "$text"
+    done
 }
 
 one_word() {
@@ -242,6 +424,53 @@ fallback_plan() {
     FB_A1=
     FB_A2=
     case "$low" in
+        *"draft an email"*|*"draft email"*)
+            FB_SKILL=email.draft
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ee]mail[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"send an email"*|*"send email"*)
+            FB_SKILL=email.send
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ee]mail[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"draft a post"*|*"draft post"*)
+            FB_SKILL=social.draft
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Pp]ost[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"post to social"*|*"social post"*)
+            FB_SKILL=social.post
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Pp]ost[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"search the web for "*|*"web search "*)
+            FB_SKILL=web.query
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ff]or[[:space:]]*//; s/.*[Ss]earch[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"remember "*)
+            FB_SKILL=memory.remember
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Rr]emember[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"recall "*)
+            FB_SKILL=memory.recall
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Rr]ecall[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"forget "*)
+            FB_SKILL=memory.forget
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ff]orget[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"list memories"*|*"show memories"*)
+            FB_SKILL=memory.list
+            ;;
+        *"search notes for "*|*"search notes "*)
+            FB_SKILL=search.notes
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Nn]otes[[:space:]]*//; s/^[Ff]or[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"search memory for "*|*"search memories for "*|*"search memories "*)
+            FB_SKILL=search.memory
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Mm]emor[a-z]*[[:space:]]*//; s/^[Ff]or[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"search files for "*|*"search for "*|*"find files "*)
+            FB_SKILL=search.files
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ff]or[[:space:]]*//; s/.*[Ff]iles[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
         *"create a note called"*|*"add a todo called"*|*"add todo called"*)
             FB_SKILL=note.add
             FB_A1=$(one_word "$(printf '%s' "$1" | sed 's/.*[Cc]alled[[:space:]]*//')")
@@ -316,7 +545,12 @@ ask_model() {
         return 0
     fi
     short=$(printf '%s' "$1" | cut -c 1-160)
-    prompt="Reply with only JSON {\"skill\":\"note.add\",\"arguments\":{\"name\":\"x\"}}. Use one of: note.add name, note.list, note.done name, file.list path, file.create path, file.move src dst, file.delete path, file.sort path, sys.info topic, text.words path, text.fix path, system.poweroff. User: ${short}"
+    mem=$(cmd_context "$1" | head -n 3)
+    if [ -n "$mem" ]; then
+        prompt=$(printf 'Using these memories when they help: %s Reply with only JSON {"skill":"note.add","arguments":{"name":"x"}}. User: %s' "$mem" "$short" | tr '\n' ' ')
+    else
+        prompt="Reply with only JSON {\"skill\":\"note.add\",\"arguments\":{\"name\":\"x\"}}. Use one of: note.add name, note.list, note.done name, file.list path, file.create path, file.move src dst, file.delete path, file.sort path, sys.info topic, text.words path, text.fix path, system.poweroff, memory.remember text, memory.recall query, memory.forget query, memory.list. User: ${short}"
+    fi
     model_raw=$(aios-model ask "$prompt" 2>/dev/null) || model_raw=""
     model_skill=$(printf '%s\n' "$model_raw" | sed -n 's/.*"skill"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
 }
@@ -374,8 +608,14 @@ cmd_do() {
                 arg1=$(model_arg path)
                 arg1=$(abs_path "$arg1")
                 ;;
-            name)
+            name|text|query)
                 arg1=$(model_arg name)
+                if [ -z "$arg1" ]; then
+                    arg1=$(model_arg text)
+                fi
+                if [ -z "$arg1" ]; then
+                    arg1=$(model_arg query)
+                fi
                 ;;
             topic)
                 arg1=$(model_arg topic)
@@ -438,6 +678,13 @@ EOF
 case "${1:-}" in
     list|skills)
         cmd_list
+        ;;
+    connectors)
+        cmd_connectors
+        ;;
+    context)
+        shift
+        cmd_context "${1:-}"
         ;;
     exec)
         shift

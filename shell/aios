@@ -3,7 +3,7 @@
 # aios — status, audit, and local model CLI for AI Native OS.
 # POSIX sh for BusyBox ash.
 
-VERSION=0.4.0-phase4
+VERSION=0.5.0-phase5
 
 status() {
     hostname_value=$(hostname 2>/dev/null || printf '%s' unknown)
@@ -79,7 +79,12 @@ status() {
 
     printf '%s\n' "model:     ${model_name}"
     printf '%s\n' "services:"
-    printf '%s\n' "  memory     not installed"
+    if [ -f /etc/aios/memory.conf ] || [ -f "$(dirname "$0")/../skills/memory.remember.json" ]; then
+        memory_value=installed
+    else
+        memory_value="not installed"
+    fi
+    printf '%s\n' "  memory     ${memory_value}"
     printf '%s\n' "  agent      ${agent_value}"
     printf '%s\n' "  scheduler  ${scheduler_value}"
     printf '%s\n' "  audit      ${audit_value}"
@@ -102,6 +107,7 @@ Usage:
   aios status                  print system status
   aios version                 print the aios version
   aios skills                  list registered skills
+  aios connectors              list connectors and whether a secret is set
   aios do [--dry-run] "<request>"
                                choose a skill and run it through the audit log
   aios audit list              list the hash-chained audit log
@@ -186,6 +192,17 @@ case "${1:-status}" in
         fi
         aios-model status
         ;;
+    connectors)
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        if [ ! -x "$agent" ]; then
+            printf '%s\n' "aios: agent is not installed" >&2
+            exit 1
+        fi
+        "$agent" connectors
+        ;;
     skills)
         agent=/usr/lib/aios/aios-agent
         if [ ! -x "$agent" ]; then
@@ -219,7 +236,21 @@ case "${1:-status}" in
             printf '%s\n' "aios: aios-model is not installed" >&2
             exit 1
         fi
-        aios-model ask "$1"
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        mem=""
+        if [ -x "$agent" ]; then
+            mem=$("$agent" context "$1")
+        fi
+        if [ -n "$mem" ]; then
+            printf '%s\n' "$mem"
+            flat=$(printf '%s Question: %s' "$mem" "$1" | tr '\n' ' ')
+            aios-model ask "$flat"
+        else
+            aios-model ask "$1"
+        fi
         ;;
     cloud)
         shift

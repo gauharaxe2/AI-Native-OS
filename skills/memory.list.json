@@ -1,0 +1,1 @@
+{"name":"memory.list","description":"List personal memories","arguments":"","action":"memory.list","risk":"low","exec":"local"}

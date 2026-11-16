@@ -1,0 +1,1 @@
+{"name":"email.draft","description":"Save an email draft on this device","arguments":"text","action":"net.email.draft","risk":"low","exec":"audit"}
