@@ -8,7 +8,7 @@ There is no Android or AOSP userspace, and no GNOME or KDE. A neural processing 
 
 The owner of the project is Gauhar Nadeem.
 
-This tree is **phase 3**. It boots a small aarch64 image, records actions in `aios-auditd`, and runs a local model through `aios-modeld`. Cloud inference is an audit stub only.
+This tree is **phase 4**. It boots a small aarch64 image, records actions in `aios-auditd`, runs a local model through `aios-modeld`, and turns a request into a registered skill with `aios do`. Cloud inference is an audit stub only.
 
 ## Vision
 
@@ -71,11 +71,14 @@ Inside the guest:
 aios status
 aios model status
 aios ask "What is AI Native OS?"
+aios skills
+aios do --dry-run "create a note called test"
+aios do "create a note called test"
 aios audit verify
 poweroff -f
 ```
 
-`scripts/run-qemu.sh --smoke` boots the image with 3 GB of RAM and runs `/usr/share/aios/smoke.sh`. That script checks the audit file actions, waits for the local model, asks it one short question, leaves a `model.cloud` request pending, and checks the hash chain. The serial log is `output/boot.log`. Run `scripts/fetch-model.sh` before the smoke test so `models/model.img` exists.
+`scripts/run-qemu.sh --smoke` boots the image with 3 GB of RAM and runs `/usr/share/aios/smoke.sh`. That script checks the audit file actions, waits for the local model, asks it one short question, leaves a `model.cloud` request pending, creates a note, sorts a folder after approval, deletes a file after approval, and checks the hash chain. The serial log is `output/boot.log`. Run `scripts/fetch-model.sh` before the smoke test so `models/model.img` exists. Skill calls go through `aios-auditd`. `aios do` asks the local model for JSON, then a keyword rule picks the demo skills and the output says `path: fallback`. The model text is never run as a shell command.
 
 Images land in `output/images/` (`Image`, `rootfs.ext2`, and a `rootfs.ext4` symlink). The QEMU command is also written in `br2-external/board/qemu-aarch64/readme.txt`.
 
@@ -83,9 +86,9 @@ Images land in `output/images/` (`Image`, `rootfs.ext2`, and a `rootfs.ext4` sym
 
 1. **Phase 1.** Buildroot image, `ai-os-init`, `aios status`, QEMU aarch64 `virt`.
 2. **Permission and audit.** `aios-auditd`, a hash-chained log, allow/ask/deny policy, and undo for the demo file actions. Details are in [docs/audit-and-permissions.md](docs/audit-and-permissions.md).
-3. **Model scheduler (this tree).** llama.cpp on CPU, `aios ask` for a local SmolLM2 model, and `model.cloud` as an ask-only audit stub. See [docs/model-scheduler.md](docs/model-scheduler.md).
-4. **Text shell, then voice.** A text-first shell on top of `aios`, then speech-to-text with whisper.cpp and a text-to-speech path.
-5. **Agent runtime.** An agent that can operate programs and the UI, with a confirmation step on anything that changes state.
+3. **Model scheduler.** llama.cpp on CPU, `aios ask` for a local SmolLM2 model, and `model.cloud` as an ask-only audit stub. See [docs/model-scheduler.md](docs/model-scheduler.md).
+4. **Actions and skills (this tree).** A skill registry, `aios do`, and core file, system, note, and text skills. Deletes and bulk moves wait for `aios approve`. See [docs/actions-and-skills.md](docs/actions-and-skills.md).
+5. **Text shell, then voice.** Speech-to-text with whisper.cpp and a text-to-speech path.
 6. **On-device memory.** A personal memory and context service, permissioned, local by default.
 7. **More hardware.** Raspberry Pi 5 board config, then experiments on phones that boot mainline Linux.
 

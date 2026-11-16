@@ -4,6 +4,7 @@
 #include "sha256.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -398,11 +400,21 @@ static int commit_record(struct record *r)
 	return 0;
 }
 
+static int has_prefix(const char *path, const char *prefix)
+{
+	size_t n = strlen(prefix);
+	return strncmp(path, prefix, n) == 0 && path[n] != '\0';
+}
+
 static int path_ok(const char *path)
 {
 	const char *p;
 
-	if (strncmp(path, "/tmp/", 5) != 0 || path[5] == '\0')
+	if (path == NULL || path[0] != '/')
+		return 0;
+	if (!has_prefix(path, "/tmp/") && !has_prefix(path, "/root/") &&
+	    !has_prefix(path, "/var/lib/aios/notes/") &&
+	    !has_prefix(path, "/var/lib/aios/todos/"))
 		return 0;
 	if (strlen(path) >= 180)
 		return 0;
@@ -464,6 +476,8 @@ static int copy_file(const char *src, const char *dst)
 	return 0;
 }
 
+static int name_ok(const char *s, size_t max);
+
 static int execute_action(unsigned id, const char *action, const char *target,
 	char *result, size_t result_len, char *undo, size_t undo_len)
 {
@@ -474,6 +488,65 @@ static int execute_action(unsigned id, const char *action, const char *target,
 	snprintf(undo, undo_len, "irreversible");
 	snprintf(backup, sizeof backup, "%s/%u", g_backup_dir, id);
 
+	if (strcmp(action, "file.list") == 0 || strcmp(action, "sys.info") == 0 ||
+	    strcmp(action, "notes.list") == 0 || strcmp(action, "text.words") == 0 ||
+	    strcmp(action, "text.fix") == 0) {
+		snprintf(result, result_len, "permitted");
+		snprintf(undo, undo_len, "irreversible");
+		return 0;
+	}
+
+	if (strcmp(action, "notes.add") == 0) {
+		char path[256];
+		char body[160];
+		int fd;
+		int n;
+
+		if (!name_ok(target, 64)) {
+			snprintf(result, result_len, "rejected bad note name");
+			return -1;
+		}
+		if (mkdir_p("/var/lib/aios/notes") != 0) {
+			snprintf(result, result_len, "error notes dir");
+			return -1;
+		}
+		snprintf(path, sizeof path, "/var/lib/aios/notes/%s", target);
+		fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+		if (fd < 0) {
+			snprintf(result, result_len, "error note create failed");
+			return -1;
+		}
+		n = snprintf(body, sizeof body, "note %s\n", target);
+		if (n < 0 || write(fd, body, (size_t)n) != n || fsync(fd) != 0) {
+			close(fd);
+			snprintf(result, result_len, "error note write failed");
+			return -1;
+		}
+		close(fd);
+		snprintf(result, result_len, "created %s", path);
+		snprintf(undo, undo_len, "delete:%s", path);
+		return 0;
+	}
+
+	if (strcmp(action, "notes.done") == 0) {
+		char src[256];
+		char dst[256];
+
+		if (!name_ok(target, 64)) {
+			snprintf(result, result_len, "rejected bad note name");
+			return -1;
+		}
+		snprintf(src, sizeof src, "/var/lib/aios/notes/%s", target);
+		snprintf(dst, sizeof dst, "/var/lib/aios/notes/done/%s", target);
+		if (mkdir_p("/var/lib/aios/notes/done") != 0 || rename(src, dst) != 0) {
+			snprintf(result, result_len, "error note done failed");
+			return -1;
+		}
+		snprintf(result, result_len, "done %s", target);
+		snprintf(undo, undo_len, "moves:%s>%s", dst, src);
+		return 0;
+	}
+
 	if (strcmp(action, "file.create") == 0) {
 		int fd;
 		char body[128];
@@ -483,6 +556,19 @@ static int execute_action(unsigned id, const char *action, const char *target,
 		if (!path_ok(target)) {
 			snprintf(result, result_len, "rejected bad path");
 			return -1;
+		}
+		{
+			char parent[256];
+			char *slash;
+			snprintf(parent, sizeof parent, "%s", target);
+			slash = strrchr(parent, '/');
+			if (slash != NULL && slash != parent) {
+				*slash = '\0';
+				if (mkdir_p(parent) != 0) {
+					snprintf(result, result_len, "error parent dir");
+					return -1;
+				}
+			}
 		}
 		if (lstat(target, &st) == 0) {
 			if (!S_ISREG(st.st_mode)) {
@@ -537,6 +623,115 @@ static int execute_action(unsigned id, const char *action, const char *target,
 		return 0;
 	}
 
+	if (strcmp(action, "file.move") == 0) {
+		char src[180];
+		char dst[180];
+		const char *bar = strchr(target, '|');
+		size_t slen;
+
+		if (bar == NULL) {
+			snprintf(result, result_len, "rejected bad move");
+			return -1;
+		}
+		slen = (size_t)(bar - target);
+		if (slen == 0 || slen >= sizeof src) {
+			snprintf(result, result_len, "rejected bad move");
+			return -1;
+		}
+		memcpy(src, target, slen);
+		src[slen] = '\0';
+		snprintf(dst, sizeof dst, "%s", bar + 1);
+		if (!path_ok(src) || !path_ok(dst)) {
+			snprintf(result, result_len, "rejected bad path");
+			return -1;
+		}
+		{
+			char parent[256];
+			char *slash;
+			snprintf(parent, sizeof parent, "%s", dst);
+			slash = strrchr(parent, '/');
+			if (slash != NULL && slash != parent) {
+				*slash = '\0';
+				mkdir_p(parent);
+			}
+		}
+		if (rename(src, dst) != 0) {
+			snprintf(result, result_len, "error move failed");
+			return -1;
+		}
+		snprintf(result, result_len, "moved %s to %s", src, dst);
+		snprintf(undo, undo_len, "moves:%s>%s", dst, src);
+		return 0;
+	}
+
+	if (strcmp(action, "file.sort") == 0) {
+		DIR *dir;
+		struct dirent *ent;
+		char moves[900];
+		size_t used = 0;
+		int count = 0;
+
+		if (!path_ok(target)) {
+			snprintf(result, result_len, "rejected bad path");
+			return -1;
+		}
+		dir = opendir(target);
+		if (dir == NULL) {
+			snprintf(result, result_len, "error not a directory");
+			return -1;
+		}
+		moves[0] = '\0';
+		while ((ent = readdir(dir)) != NULL && count < 12) {
+			char src[256];
+			char dst[256];
+			const char *dot;
+			const char *kind = "other";
+			struct stat fst;
+
+			if (ent->d_name[0] == '.')
+				continue;
+			snprintf(src, sizeof src, "%s/%s", target, ent->d_name);
+			if (lstat(src, &fst) != 0 || !S_ISREG(fst.st_mode))
+				continue;
+			dot = strrchr(ent->d_name, '.');
+			if (dot != NULL) {
+				if (strcasecmp(dot, ".jpg") == 0 || strcasecmp(dot, ".jpeg") == 0 ||
+				    strcasecmp(dot, ".png") == 0 || strcasecmp(dot, ".gif") == 0 ||
+				    strcasecmp(dot, ".webp") == 0)
+					kind = "images";
+				else if (strcasecmp(dot, ".txt") == 0 || strcasecmp(dot, ".md") == 0 ||
+					 strcasecmp(dot, ".pdf") == 0)
+					kind = "docs";
+				else if (strcasecmp(dot, ".mp3") == 0 || strcasecmp(dot, ".wav") == 0)
+					kind = "audio";
+				else if (strcasecmp(dot, ".mp4") == 0 || strcasecmp(dot, ".mkv") == 0)
+					kind = "video";
+			}
+			snprintf(dst, sizeof dst, "%s/%s", target, kind);
+			if (mkdir_p(dst) != 0)
+				continue;
+			snprintf(dst, sizeof dst, "%s/%s/%s", target, kind, ent->d_name);
+			if (!path_ok(dst) || rename(src, dst) != 0)
+				continue;
+			if (used > 0 && used + 1 < sizeof moves)
+				moves[used++] = '|';
+			{
+				int n = snprintf(moves + used, sizeof moves - used, "%s>%s", dst, src);
+				if (n < 0 || (size_t)n >= sizeof moves - used)
+					break;
+				used += (size_t)n;
+			}
+			count++;
+		}
+		closedir(dir);
+		snprintf(result, result_len, "sorted %d files in %s", count, target);
+		if (count == 0)
+			snprintf(undo, undo_len, "irreversible");
+		else
+			snprintf(undo, undo_len, "moves:%s", moves);
+		return 0;
+	}
+
 	if (strcmp(action, "system.poweroff") == 0) {
 		snprintf(result, result_len, "not executed: phase 2 does not power off");
 		return -1;
@@ -564,9 +759,39 @@ static int apply_undo(const char *undo, char *result, size_t result_len)
 		snprintf(result, result_len, "removed %s", path);
 		return 0;
 	}
+	if (strncmp(undo, "moves:", 6) == 0) {
+		char buf[1024];
+		char *save = NULL;
+		char *part;
+		int count = 0;
+
+		snprintf(buf, sizeof buf, "%s", undo + 6);
+		part = strtok_r(buf, "|", &save);
+		while (part != NULL) {
+			char *gt = strchr(part, '>');
+			if (gt == NULL) {
+				snprintf(result, result_len, "error bad move undo");
+				return -1;
+			}
+			*gt = '\0';
+			if (!path_ok(part) || !path_ok(gt + 1) || rename(part, gt + 1) != 0) {
+				snprintf(result, result_len, "error undo move failed");
+				return -1;
+			}
+			count++;
+			part = strtok_r(NULL, "|", &save);
+		}
+		snprintf(result, result_len, "restored %d moves", count);
+		return 0;
+	}
 	if (strncmp(undo, "restore:", 8) == 0) {
 		const char *rest = undo + 8;
-		const char *sep = strstr(rest, ":/tmp/");
+		const char *scan = rest;
+		const char *sep = NULL;
+		while ((scan = strstr(scan, ":/")) != NULL) {
+			sep = scan;
+			scan += 2;
+		}
 		char backup[512];
 		size_t blen;
 

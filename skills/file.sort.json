@@ -1,0 +1,1 @@
+{"name":"file.sort","description":"Sort a folder into subfolders by file type","arguments":"path","action":"file.sort","risk":"high","exec":"audit"}

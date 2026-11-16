@@ -126,6 +126,87 @@ done
 cat /tmp/smoke-cloud.out
 printf '%s\n' "SMOKE_CLOUD_OK"
 
+printf '%s\n' "--- agent skills ---"
+aios skills || fail "skills list failed"
+aios do --dry-run "create a note called preview" > /tmp/smoke-dry.out || fail "dry-run failed"
+cat /tmp/smoke-dry.out
+grep 'dry-run: not executed' /tmp/smoke-dry.out >/dev/null || fail "dry-run ran the skill"
+grep 'path: fallback' /tmp/smoke-dry.out >/dev/null || fail "dry-run did not use the fallback"
+if [ -e /var/lib/aios/notes/preview ]; then
+    fail "dry-run created a note"
+fi
+
+printf '%s\n' "--- agent note ---"
+aios do "create a note called test" > /tmp/smoke-note.out || fail "note command failed"
+cat /tmp/smoke-note.out
+grep 'path: fallback' /tmp/smoke-note.out >/dev/null || fail "note was not chosen by fallback"
+grep '^allowed ' /tmp/smoke-note.out >/dev/null || fail "note was not allowed"
+test -f /var/lib/aios/notes/test || fail "note file missing"
+printf '%s\n' "SMOKE_NOTE_OK"
+
+printf '%s\n' "--- agent sort (ask, approve, undo) ---"
+mkdir -p /root/demo
+printf '%s\n' hello > /root/demo/a.txt
+printf '%s\n' img > /root/demo/b.jpg
+aios do "sort /root/demo into folders" > /tmp/smoke-sort.out &
+child=$!
+i=0
+while ! grep '^pending id=' /tmp/smoke-sort.out >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -gt 120 ]; then
+        cat /tmp/smoke-sort.out
+        fail "sort did not become pending"
+    fi
+    sleep 1
+done
+grep 'path: fallback' /tmp/smoke-sort.out >/dev/null || fail "sort was not chosen by fallback"
+if [ -f /root/demo/docs/a.txt ]; then
+    fail "sort ran before approval"
+fi
+pending=$(grep '^pending id=' /tmp/smoke-sort.out | head -n 1)
+pending=${pending#pending id=}
+pending=${pending%% *}
+aios approve "$pending" || fail "sort approve failed"
+wait "$child" || fail "sort client failed"
+cat /tmp/smoke-sort.out
+test -f /root/demo/docs/a.txt || fail "sorted text file missing"
+test -f /root/demo/images/b.jpg || fail "sorted image missing"
+printf '%s\n' "SMOKE_SORT_OK"
+exec_id=$(grep '^allowed id=' /tmp/smoke-sort.out | head -n 1)
+exec_id=${exec_id#allowed id=}
+exec_id=${exec_id%% *}
+aios undo "$exec_id" || fail "sort undo failed"
+test -f /root/demo/a.txt || fail "sort undo did not restore the text file"
+test -f /root/demo/b.jpg || fail "sort undo did not restore the image"
+printf '%s\n' "SMOKE_SORT_UNDO_OK"
+
+printf '%s\n' "--- agent delete (ask, backup) ---"
+printf '%s\n' demo > /root/demo.txt
+aios do "delete demo.txt" > /tmp/smoke-agent-del.out &
+child=$!
+i=0
+while ! grep '^pending id=' /tmp/smoke-agent-del.out >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -gt 120 ]; then
+        cat /tmp/smoke-agent-del.out
+        fail "delete demo.txt did not become pending"
+    fi
+    sleep 1
+done
+test -f /root/demo.txt || fail "demo.txt was deleted before approval"
+pending=$(grep '^pending id=' /tmp/smoke-agent-del.out | head -n 1)
+pending=${pending#pending id=}
+pending=${pending%% *}
+aios approve "$pending" || fail "delete approve failed"
+wait "$child" || fail "delete client failed"
+cat /tmp/smoke-agent-del.out
+grep '^allowed ' /tmp/smoke-agent-del.out >/dev/null || fail "approved delete was not allowed"
+grep 'restore:' /tmp/smoke-agent-del.out >/dev/null || fail "delete did not record a backup"
+if [ -e /root/demo.txt ]; then
+    fail "demo.txt still present after delete"
+fi
+printf '%s\n' "SMOKE_DELETE_ASK_OK"
+
 printf '%s\n' "--- audit list ---"
 aios audit list || fail "audit list failed"
 printf '%s\n' "--- audit verify ---"

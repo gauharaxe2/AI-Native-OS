@@ -1,0 +1,1 @@
+{"name":"system.poweroff","description":"Power off the machine","arguments":"target","action":"system.poweroff","risk":"high","exec":"audit"}

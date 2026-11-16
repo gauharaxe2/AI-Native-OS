@@ -1,0 +1,458 @@
+#!/bin/sh
+# Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
+# Skill registry and agent loop. Every skill call goes through aios-audit.
+# POSIX sh for BusyBox ash. Model output is never passed to a shell.
+
+skills_dir() {
+    if [ -n "${AIOS_SKILLS:-}" ] && [ -d "$AIOS_SKILLS" ]; then
+        printf '%s\n' "$AIOS_SKILLS"
+        return
+    fi
+    if [ -d /usr/lib/aios/skills ]; then
+        printf '%s\n' /usr/lib/aios/skills
+        return
+    fi
+    here=$(dirname "$0")
+    if [ -d "$here/../skills" ]; then
+        printf '%s\n' "$here/../skills"
+        return
+    fi
+    printf '%s\n' /usr/lib/aios/skills
+}
+
+json_field() {
+    sed -n "s/.*\"$2\":\"\\([^\"]*\\)\".*/\\1/p" "$1" | head -n 1
+}
+
+find_skill() {
+    dir=$(skills_dir)
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        name=$(json_field "$file" name)
+        if [ "$name" = "$1" ]; then
+            printf '%s\n' "$file"
+            return 0
+        fi
+    done
+    return 1
+}
+
+cmd_list() {
+    dir=$(skills_dir)
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        printf '%s  risk=%s  action=%s  args=%s  %s\n' \
+            "$(json_field "$file" name)" \
+            "$(json_field "$file" risk)" \
+            "$(json_field "$file" action)" \
+            "$(json_field "$file" arguments)" \
+            "$(json_field "$file" description)"
+    done
+}
+
+path_ok() {
+    case "$1" in
+        /tmp/*|/root/*|/var/lib/aios/notes/*|/var/lib/aios/todos/*) ;;
+        *) return 1 ;;
+    esac
+    case "$1" in
+        *..*) return 1 ;;
+        */) return 1 ;;
+    esac
+    return 0
+}
+
+name_ok() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    return 0
+}
+
+build_target() {
+    arguments=$1
+    shift
+    case "$arguments" in
+        "")
+            printf '%s\n' "-"
+            ;;
+        path|name|topic|target)
+            if [ $# -lt 1 ] || [ -z "$1" ]; then
+                printf '%s\n' "aios-agent: missing $arguments" >&2
+                return 1
+            fi
+            printf '%s\n' "$1"
+            ;;
+        "src,dst")
+            if [ $# -lt 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
+                printf '%s\n' "aios-agent: missing src and dst" >&2
+                return 1
+            fi
+            printf '%s\n' "$1|$2"
+            ;;
+        *)
+            printf '%s\n' "aios-agent: unknown arguments field" >&2
+            return 1
+            ;;
+    esac
+}
+
+cmd_exec() {
+    skill=$1
+    shift
+    file=$(find_skill "$skill") || {
+        printf '%s\n' "aios-agent: unknown skill $skill" >&2
+        return 1
+    }
+    action=$(json_field "$file" action)
+    arguments=$(json_field "$file" arguments)
+    target=$(build_target "$arguments" "$@") || return 1
+    kind=$(json_field "$file" exec)
+    if ! command -v aios-audit >/dev/null 2>&1; then
+        printf '%s\n' "aios-agent: aios-audit is not installed" >&2
+        return 1
+    fi
+    # Stream each audit line as it arrives. Ask actions stay pending until
+    # approve or deny, and a captured variable would hide that line.
+    log=/tmp/aios-agent-$$.log
+    : > "$log"
+    aios-audit request "$action" "$target" | while IFS= read -r line; do
+        printf '%s\n' "$line"
+        printf '%s\n' "$line" >> "$log"
+    done
+    if [ "$kind" = local ] && grep -q '^allowed ' "$log"; then
+        run_local "$action" "$target"
+    fi
+    if grep -q '^allowed ' "$log"; then
+        rm -f "$log"
+        return 0
+    fi
+    rm -f "$log"
+    return 1
+}
+
+run_local() {
+    action=$1
+    target=$2
+    case "$action" in
+        file.list)
+            path_ok "$target" || {
+                printf '%s\n' "aios-agent: refused path" >&2
+                return 1
+            }
+            ls -1 "$target"
+            ;;
+        notes.list)
+            printf '%s\n' "notes:"
+            if [ -d /var/lib/aios/notes ]; then
+                for entry in /var/lib/aios/notes/*; do
+                    [ -f "$entry" ] || continue
+                    printf '%s\n' "$(basename "$entry")"
+                done
+            fi
+            printf '%s\n' "done:"
+            if [ -d /var/lib/aios/notes/done ]; then
+                for entry in /var/lib/aios/notes/done/*; do
+                    [ -f "$entry" ] || continue
+                    printf '%s\n' "$(basename "$entry")"
+                done
+            fi
+            ;;
+        sys.info)
+            case "$target" in
+                disk|all)
+                    printf '%s\n' "disk:"
+                    df -k / 2>/dev/null || df /
+                    ;;
+            esac
+            case "$target" in
+                memory|all)
+                    printf '%s\n' "memory:"
+                    grep -E 'MemTotal|MemFree|MemAvailable' /proc/meminfo 2>/dev/null || printf '%s\n' "memory: unavailable"
+                    ;;
+            esac
+            case "$target" in
+                uptime|all)
+                    if [ -r /proc/uptime ]; then
+                        read -r up _ < /proc/uptime
+                        printf '%s\n' "uptime: ${up}s"
+                    else
+                        printf '%s\n' "uptime: unavailable"
+                    fi
+                    ;;
+            esac
+            case "$target" in
+                model|all)
+                    printf '%s\n' "model:"
+                    if command -v aios-model >/dev/null 2>&1; then
+                        aios-model status
+                    else
+                        printf '%s\n' "model: not installed"
+                    fi
+                    ;;
+            esac
+            ;;
+        text.words)
+            path_ok "$target" || {
+                printf '%s\n' "aios-agent: refused path" >&2
+                return 1
+            }
+            wc -w "$target"
+            ;;
+        text.fix)
+            path_ok "$target" || {
+                printf '%s\n' "aios-agent: refused path" >&2
+                return 1
+            }
+            if ! command -v aios-model >/dev/null 2>&1; then
+                printf '%s\n' "aios-agent: local model is not installed" >&2
+                return 1
+            fi
+            body=$(dd if="$target" bs=400 count=1 2>/dev/null)
+            aios-model ask "Fix grammar and spelling. Reply with the corrected text only. Text: ${body}"
+            ;;
+    esac
+}
+
+one_word() {
+    printf '%s' "$1" | sed 's/[[:space:]].*//; s/[.,;:]*$//'
+}
+
+abs_path() {
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s\n' "/root/$1" ;;
+    esac
+}
+
+safe_token() {
+    if [ -z "$1" ]; then
+        return 0
+    fi
+    case "$1" in
+        *'|'*) return 1 ;;
+        *'`'*|*';'*|*'&'*|*'('*|*')'*|*'$'*|*\\*) return 1 ;;
+    esac
+    return 0
+}
+
+fallback_plan() {
+    low=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    FB_SKILL=
+    FB_A1=
+    FB_A2=
+    case "$low" in
+        *"create a note called"*|*"add a todo called"*|*"add todo called"*)
+            FB_SKILL=note.add
+            FB_A1=$(one_word "$(printf '%s' "$1" | sed 's/.*[Cc]alled[[:space:]]*//')")
+            ;;
+        *"done todo "*)
+            FB_SKILL=note.done
+            FB_A1=$(one_word "$(printf '%s' "$1" | sed 's/.*[Tt]odo[[:space:]]*//')")
+            ;;
+        *"list todos"*|*"show todos"*)
+            FB_SKILL=note.list
+            ;;
+        *"done note "*|*"mark note "*)
+            FB_SKILL=note.done
+            FB_A1=$(one_word "$(printf '%s' "$1" | sed 's/.*[Nn]ote[[:space:]]*//')")
+            ;;
+        *"list notes"*|*"show notes"*)
+            FB_SKILL=note.list
+            ;;
+        *"sort "*)
+            FB_SKILL=file.sort
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Ss]ort[[:space:]]*//; s/[[:space:]][Ii]nto.*//')")")
+            ;;
+        *"delete "*)
+            FB_SKILL=file.delete
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Dd]elete[[:space:]]*//')")")
+            ;;
+        *"move "*|*"rename "*)
+            FB_SKILL=file.move
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Mm]ove[[:space:]]*//; s/.*[Rr]ename[[:space:]]*//; s/[[:space:]][Tt]o[[:space:]].*//')")")
+            FB_A2=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[[:space:]][Tt]o[[:space:]]*//')")")
+            ;;
+        *"create a file "*|*"create file "*)
+            FB_SKILL=file.create
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Ff]ile[[:space:]]*//')")")
+            ;;
+        *"list files in "*|*"list "*)
+            FB_SKILL=file.list
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Ii]n[[:space:]]*//; s/.*[Ll]ist[[:space:]]*//')")")
+            ;;
+        *"word count "*|*"count words "*)
+            FB_SKILL=text.words
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Ww]ords[[:space:]]*//; s/.*[Cc]ount[[:space:]]*//')")")
+            ;;
+        *"fix grammar "*|*"fix spelling "*|*"spell check "*)
+            FB_SKILL=text.fix
+            FB_A1=$(abs_path "$(one_word "$(printf '%s' "$1" | sed 's/.*[Gg]rammar[[:space:]]*//; s/.*[Ss]pelling[[:space:]]*//; s/.*[Cc]heck[[:space:]]*//')")")
+            ;;
+        *"power off"*|*"poweroff"*)
+            FB_SKILL=system.poweroff
+            FB_A1=now
+            ;;
+        *"disk"*|*"memory"*|*"uptime"*|*"model status"*|*"system info"*)
+            FB_SKILL=sys.info
+            case "$low" in
+                *"memory"*) FB_A1=memory ;;
+                *"uptime"*) FB_A1=uptime ;;
+                *"model status"*) FB_A1=model ;;
+                *"system info"*) FB_A1=all ;;
+                *) FB_A1=disk ;;
+            esac
+            ;;
+    esac
+}
+
+ask_model() {
+    model_skill=
+    model_raw=
+    if [ "${AIOS_DO_SKIP_MODEL:-}" = 1 ]; then
+        return 0
+    fi
+    if ! command -v aios-model >/dev/null 2>&1; then
+        return 0
+    fi
+    short=$(printf '%s' "$1" | cut -c 1-160)
+    prompt="Reply with only JSON {\"skill\":\"note.add\",\"arguments\":{\"name\":\"x\"}}. Use one of: note.add name, note.list, note.done name, file.list path, file.create path, file.move src dst, file.delete path, file.sort path, sys.info topic, text.words path, text.fix path, system.poweroff. User: ${short}"
+    model_raw=$(aios-model ask "$prompt" 2>/dev/null) || model_raw=""
+    model_skill=$(printf '%s\n' "$model_raw" | sed -n 's/.*"skill"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+}
+
+model_arg() {
+    printf '%s\n' "$model_raw" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" | head -n 1
+}
+
+print_plan() {
+    printf '%s\n' "path: $1"
+    if [ "$1" = fallback ]; then
+        if [ -n "$model_skill" ] && [ "$model_skill" = "$2" ]; then
+            printf '%s\n' "model agreed: $model_skill"
+        elif [ -n "$model_skill" ]; then
+            printf '%s\n' "model suggested: $model_skill (ignored)"
+        else
+            printf '%s\n' "model: none"
+        fi
+    fi
+    printf '%s\n' "skill: $2"
+    printf '%s\n' "action: $3"
+    printf '%s\n' "target: $4"
+    printf '%s\n' "risk: $5"
+}
+
+cmd_do() {
+    dry=0
+    if [ "${1:-}" = --dry-run ]; then
+        dry=1
+        shift
+    fi
+    if [ $# -ne 1 ] || [ -z "$1" ]; then
+        printf '%s\n' "aios-agent: usage: do [--dry-run] \"request\"" >&2
+        return 1
+    fi
+    fallback_plan "$1"
+    ask_model "$1"
+    skill=
+    arg1=
+    arg2=
+    label=
+    if [ -n "$FB_SKILL" ] && find_skill "$FB_SKILL" >/dev/null; then
+        skill=$FB_SKILL
+        arg1=$FB_A1
+        arg2=$FB_A2
+        label=fallback
+    elif [ -n "$model_skill" ] && find_skill "$model_skill" >/dev/null; then
+        skill=$model_skill
+        file=$(find_skill "$skill")
+        arguments=$(json_field "$file" arguments)
+        case "$arguments" in
+            "")
+                ;;
+            path)
+                arg1=$(model_arg path)
+                arg1=$(abs_path "$arg1")
+                ;;
+            name)
+                arg1=$(model_arg name)
+                ;;
+            topic)
+                arg1=$(model_arg topic)
+                ;;
+            target)
+                arg1=$(model_arg target)
+                ;;
+            "src,dst")
+                arg1=$(abs_path "$(model_arg src)")
+                arg2=$(abs_path "$(model_arg dst)")
+                ;;
+        esac
+        label=model
+    else
+        printf '%s\n' "aios-agent: no skill matched the request" >&2
+        return 1
+    fi
+    if ! safe_token "$arg1" || ! safe_token "$arg2"; then
+        printf '%s\n' "aios-agent: refused unsafe arguments" >&2
+        return 1
+    fi
+    file=$(find_skill "$skill")
+    action=$(json_field "$file" action)
+    risk=$(json_field "$file" risk)
+    arguments=$(json_field "$file" arguments)
+    if [ "$arguments" = "src,dst" ]; then
+        target=$(build_target "$arguments" "$arg1" "$arg2") || return 1
+    elif [ -z "$arguments" ]; then
+        target=$(build_target "$arguments") || return 1
+    else
+        target=$(build_target "$arguments" "$arg1") || return 1
+    fi
+    print_plan "$label" "$skill" "$action" "$target" "$risk"
+    if [ "$dry" -eq 1 ]; then
+        printf '%s\n' "dry-run: not executed"
+        return 0
+    fi
+    if [ "$arguments" = "src,dst" ]; then
+        cmd_exec "$skill" "$arg1" "$arg2"
+    elif [ -z "$arguments" ]; then
+        cmd_exec "$skill"
+    else
+        cmd_exec "$skill" "$arg1"
+    fi
+}
+
+usage() {
+    cat <<'EOF'
+aios-agent — skill registry and agent loop for AI Native OS
+
+  aios-agent list
+  aios-agent exec <skill> [arguments...]
+  aios-agent do [--dry-run] "<request>"
+
+The model may only name a registered skill. Its text is never run as a shell command.
+When a keyword rule matches, that rule chooses the skill and the output says path: fallback.
+EOF
+}
+
+case "${1:-}" in
+    list|skills)
+        cmd_list
+        ;;
+    exec)
+        shift
+        if [ $# -lt 1 ]; then
+            usage >&2
+            exit 1
+        fi
+        cmd_exec "$@"
+        ;;
+    do)
+        shift
+        cmd_do "$@"
+        ;;
+    *)
+        usage >&2
+        exit 1
+        ;;
+esac

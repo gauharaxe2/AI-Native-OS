@@ -1,0 +1,1 @@
+{"name":"file.list","description":"List files in a directory","arguments":"path","action":"file.list","risk":"low","exec":"local"}
