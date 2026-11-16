@@ -1,0 +1,1 @@
+{"name":"email","auth":"password","actions":"list:net.email.list:low:in,read:net.email.read:low:in,draft:net.email.draft:low:local,send:net.email.send:high:out"}

@@ -1,0 +1,1 @@
+{"name":"social.draft","description":"Save a social post draft on this device","arguments":"text","action":"net.social.draft","risk":"low","exec":"audit"}

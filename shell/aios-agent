@@ -3,6 +3,50 @@
 # Skill registry and agent loop. Every skill call goes through aios-audit.
 # POSIX sh for BusyBox ash. Model output is never passed to a shell.
 
+connectors_dir() {
+    if [ -n "${AIOS_CONNECTORS:-}" ] && [ -d "$AIOS_CONNECTORS" ]; then
+        printf '%s\n' "$AIOS_CONNECTORS"
+        return
+    fi
+    if [ -d /usr/lib/aios/connectors ]; then
+        printf '%s\n' /usr/lib/aios/connectors
+        return
+    fi
+    here=$(dirname "$0")
+    if [ -d "$here/../connectors" ]; then
+        printf '%s\n' "$here/../connectors"
+        return
+    fi
+    printf '%s\n' /usr/lib/aios/connectors
+}
+
+cmd_connectors() {
+    dir=$(connectors_dir)
+    secrets=${AIOS_SECRETS_DIR:-/var/lib/aios/secrets}
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        name=$(json_field "$file" name)
+        auth=$(json_field "$file" auth)
+        actions=$(json_field "$file" actions)
+        if [ -s "$secrets/$name" ]; then
+            status=configured
+        else
+            status="not configured"
+        fi
+        printf '%s  auth=%s  status=%s\n' "$name" "$auth" "$status"
+        printf '%s\n' "$actions" | tr ',' '\n' | while IFS= read -r spec; do
+            [ -n "$spec" ] || continue
+            act=${spec%%:*}
+            rest=${spec#*:}
+            audit=${rest%%:*}
+            rest=${rest#*:}
+            risk=${rest%%:*}
+            mode=${rest#*:}
+            printf '  %s  action=%s  risk=%s  %s\n' "$act" "$audit" "$risk" "$mode"
+        done
+    done
+}
+
 skills_dir() {
     if [ -n "${AIOS_SKILLS:-}" ] && [ -d "$AIOS_SKILLS" ]; then
         printf '%s\n' "$AIOS_SKILLS"
@@ -221,7 +265,58 @@ run_local() {
         memory.list)
             memory_dump
             ;;
+        search.files)
+            search_files "$target"
+            ;;
+        search.notes)
+            search_tree /var/lib/aios/notes "$target"
+            ;;
+        search.memory)
+            if ! memory_on; then
+                printf '%s\n' "memory: disabled"
+                return 0
+            fi
+            memory_hits "$target" | sort -u
+            ;;
     esac
+}
+
+search_tree() {
+    root=$1
+    query=$2
+    if [ ! -d "$root" ] || [ -z "$query" ]; then
+        return 0
+    fi
+    find "$root" -type f 2>/dev/null | head -n 200 | while IFS= read -r file; do
+        base=$(basename "$file")
+        if printf '%s' "$base" | grep -i -q -F "$query"; then
+            printf '%s\n' "$file"
+            continue
+        fi
+        if grep -i -q -F "$query" "$file" 2>/dev/null; then
+            printf '%s\n' "$file"
+        fi
+    done | head -n 20
+}
+
+search_files() {
+    query=$1
+    case "$query" in
+        /tmp/*|/root/*|/var/lib/aios/notes/*|/var/lib/aios/todos/*|/var/lib/aios/drafts/*)
+            search_tree "$query" "$query"
+            return
+            ;;
+    esac
+    found=0
+    for root in /root /tmp /var/lib/aios/notes /var/lib/aios/todos /var/lib/aios/drafts; do
+        if [ -d "$root" ]; then
+            search_tree "$root" "$query"
+            found=1
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        printf '%s\n' "search: no allowed folders"
+    fi
 }
 
 memory_file() {
@@ -329,6 +424,26 @@ fallback_plan() {
     FB_A1=
     FB_A2=
     case "$low" in
+        *"draft an email"*|*"draft email"*)
+            FB_SKILL=email.draft
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ee]mail[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"send an email"*|*"send email"*)
+            FB_SKILL=email.send
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ee]mail[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"draft a post"*|*"draft post"*)
+            FB_SKILL=social.draft
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Pp]ost[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"post to social"*|*"social post"*)
+            FB_SKILL=social.post
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Pp]ost[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"search the web for "*|*"web search "*)
+            FB_SKILL=web.query
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ff]or[[:space:]]*//; s/.*[Ss]earch[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
         *"remember "*)
             FB_SKILL=memory.remember
             FB_A1=$(printf '%s' "$1" | sed 's/.*[Rr]emember[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
@@ -343,6 +458,18 @@ fallback_plan() {
             ;;
         *"list memories"*|*"show memories"*)
             FB_SKILL=memory.list
+            ;;
+        *"search notes for "*|*"search notes "*)
+            FB_SKILL=search.notes
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Nn]otes[[:space:]]*//; s/^[Ff]or[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"search memory for "*|*"search memories for "*|*"search memories "*)
+            FB_SKILL=search.memory
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Mm]emor[a-z]*[[:space:]]*//; s/^[Ff]or[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
+            ;;
+        *"search files for "*|*"search for "*|*"find files "*)
+            FB_SKILL=search.files
+            FB_A1=$(printf '%s' "$1" | sed 's/.*[Ff]or[[:space:]]*//; s/.*[Ff]iles[[:space:]]*//; s/[[:space:]]*$//; s/[.]$//')
             ;;
         *"create a note called"*|*"add a todo called"*|*"add todo called"*)
             FB_SKILL=note.add
@@ -553,6 +680,9 @@ EOF
 case "${1:-}" in
     list|skills)
         cmd_list
+        ;;
+    connectors)
+        cmd_connectors
         ;;
     context)
         shift
