@@ -173,6 +173,18 @@ case "${1:-status}" in
         fi
         aios-model status
         ;;
+    do)
+        shift
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        if [ ! -x "$agent" ]; then
+            printf '%s\n' "aios: agent is not installed" >&2
+            exit 1
+        fi
+        "$agent" do "$@"
+        ;;
     ask)
         shift
         if [ -z "${1:-}" ]; then
