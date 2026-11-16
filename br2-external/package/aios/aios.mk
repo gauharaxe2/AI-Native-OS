@@ -21,6 +21,11 @@ define AIOS_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/etc/profile.d/aios.sh
 	$(INSTALL) -D -m 0755 $(AIOS_REPO)/shell/smoke.sh \
 		$(TARGET_DIR)/usr/share/aios/smoke.sh
+	$(INSTALL) -D -m 0755 $(AIOS_REPO)/shell/aios-agent \
+		$(TARGET_DIR)/usr/lib/aios/aios-agent
+	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/lib/aios/skills
+	$(INSTALL) -m 0644 $(wildcard $(AIOS_REPO)/skills/*.json) \
+		$(TARGET_DIR)/usr/lib/aios/skills/
 endef
 
 $(eval $(generic-package))

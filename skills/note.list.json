@@ -1,0 +1,1 @@
+{"name":"note.list","description":"List notes and finished notes","arguments":"","action":"notes.list","risk":"low","exec":"local"}

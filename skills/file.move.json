@@ -1,0 +1,1 @@
+{"name":"file.move","description":"Move or rename one file","arguments":"src,dst","action":"file.move","risk":"high","exec":"audit"}

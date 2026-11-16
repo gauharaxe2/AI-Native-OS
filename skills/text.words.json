@@ -1,0 +1,1 @@
+{"name":"text.words","description":"Count words in a text file","arguments":"path","action":"text.words","risk":"low","exec":"local"}

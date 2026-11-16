@@ -1,0 +1,142 @@
+#!/bin/sh
+# Copyright (C) 2026 Axe's Era Enterprises. https://www.gauharaxe.org
+# Skill registry and agent loop. Every skill call goes through aios-audit.
+# POSIX sh for BusyBox ash. Model output is never passed to a shell.
+
+skills_dir() {
+    if [ -n "${AIOS_SKILLS:-}" ] && [ -d "$AIOS_SKILLS" ]; then
+        printf '%s\n' "$AIOS_SKILLS"
+        return
+    fi
+    if [ -d /usr/lib/aios/skills ]; then
+        printf '%s\n' /usr/lib/aios/skills
+        return
+    fi
+    here=$(dirname "$0")
+    if [ -d "$here/../skills" ]; then
+        printf '%s\n' "$here/../skills"
+        return
+    fi
+    printf '%s\n' /usr/lib/aios/skills
+}
+
+json_field() {
+    sed -n "s/.*\"$2\":\"\\([^\"]*\\)\".*/\\1/p" "$1" | head -n 1
+}
+
+find_skill() {
+    dir=$(skills_dir)
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        name=$(json_field "$file" name)
+        if [ "$name" = "$1" ]; then
+            printf '%s\n' "$file"
+            return 0
+        fi
+    done
+    return 1
+}
+
+cmd_list() {
+    dir=$(skills_dir)
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        printf '%s  risk=%s  action=%s  args=%s  %s\n' \
+            "$(json_field "$file" name)" \
+            "$(json_field "$file" risk)" \
+            "$(json_field "$file" action)" \
+            "$(json_field "$file" arguments)" \
+            "$(json_field "$file" description)"
+    done
+}
+
+path_ok() {
+    case "$1" in
+        /tmp/*|/root/*|/var/lib/aios/notes/*|/var/lib/aios/todos/*) ;;
+        *) return 1 ;;
+    esac
+    case "$1" in
+        *..*) return 1 ;;
+        */) return 1 ;;
+    esac
+    return 0
+}
+
+name_ok() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    return 0
+}
+
+build_target() {
+    arguments=$1
+    shift
+    case "$arguments" in
+        "")
+            printf '%s\n' "-"
+            ;;
+        path|name|topic|target)
+            if [ $# -lt 1 ] || [ -z "$1" ]; then
+                printf '%s\n' "aios-agent: missing $arguments" >&2
+                return 1
+            fi
+            printf '%s\n' "$1"
+            ;;
+        "src,dst")
+            if [ $# -lt 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
+                printf '%s\n' "aios-agent: missing src and dst" >&2
+                return 1
+            fi
+            printf '%s\n' "$1|$2"
+            ;;
+        *)
+            printf '%s\n' "aios-agent: unknown arguments field" >&2
+            return 1
+            ;;
+    esac
+}
+
+cmd_exec() {
+    skill=$1
+    shift
+    file=$(find_skill "$skill") || {
+        printf '%s\n' "aios-agent: unknown skill $skill" >&2
+        return 1
+    }
+    action=$(json_field "$file" action)
+    arguments=$(json_field "$file" arguments)
+    target=$(build_target "$arguments" "$@") || return 1
+    if ! command -v aios-audit >/dev/null 2>&1; then
+        printf '%s\n' "aios-agent: aios-audit is not installed" >&2
+        return 1
+    fi
+    aios-audit request "$action" "$target"
+}
+
+usage() {
+    cat <<'EOF'
+aios-agent — skill registry for AI Native OS
+
+  aios-agent list
+  aios-agent exec <skill> [arguments...]
+EOF
+}
+
+case "${1:-}" in
+    list|skills)
+        cmd_list
+        ;;
+    exec)
+        shift
+        if [ $# -lt 1 ]; then
+            usage >&2
+            exit 1
+        fi
+        cmd_exec "$@"
+        ;;
+    *)
+        usage >&2
+        exit 1
+        ;;
+esac

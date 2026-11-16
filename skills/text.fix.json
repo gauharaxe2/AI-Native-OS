@@ -1,0 +1,1 @@
+{"name":"text.fix","description":"Fix simple grammar and spelling with the local model","arguments":"path","action":"text.fix","risk":"low","exec":"local"}

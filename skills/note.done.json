@@ -1,0 +1,1 @@
+{"name":"note.done","description":"Mark a note done","arguments":"name","action":"notes.done","risk":"low","exec":"audit"}
