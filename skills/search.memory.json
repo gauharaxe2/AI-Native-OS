@@ -1,0 +1,1 @@
+{"name":"search.memory","description":"Search personal memories by keyword","arguments":"query","action":"search.memory","risk":"low","exec":"local"}

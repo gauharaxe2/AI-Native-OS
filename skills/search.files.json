@@ -1,0 +1,1 @@
+{"name":"search.files","description":"Search allowed folders by file name and content","arguments":"query","action":"search.files","risk":"low","exec":"local"}
