@@ -122,6 +122,9 @@ status_out=$(sh shell/aios status)
 printf '%s\n' "$status_out" | grep -q 'AI Native OS'
 printf '%s\n' "$status_out" | grep -q 'not installed'
 sh shell/aios version | grep -q '0.3.0-phase3'
+# CI does not download the GGUF. The local QEMU smoke runs the real ask.
+grep -q 'SMOKE_ASK_OK' shell/smoke.sh
+grep -q 'api_key is unset' shell/aios
 scripts/audit-selftest.sh
 if sh shell/aios definitely-not-a-command >/dev/null 2>&1; then
     printf 'check-tree: aios accepted an unknown command\n' >&2
