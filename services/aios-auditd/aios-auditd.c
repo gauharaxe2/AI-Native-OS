@@ -31,6 +31,8 @@ static char g_policy_path[256] = "/etc/aios/policy.conf";
 static char g_backup_dir[256] = "/var/lib/aios/backups";
 static char g_memory_path[256] = "/var/lib/aios/memory/memories.jsonl";
 static char g_memory_conf[256] = "/etc/aios/memory.conf";
+static char g_secrets_dir[256] = "/var/lib/aios/secrets";
+static char g_drafts_dir[256] = "/var/lib/aios/drafts";
 static char g_prev[65];
 static unsigned g_next_id = 1;
 
@@ -416,7 +418,8 @@ static int path_ok(const char *path)
 		return 0;
 	if (!has_prefix(path, "/tmp/") && !has_prefix(path, "/root/") &&
 	    !has_prefix(path, "/var/lib/aios/notes/") &&
-	    !has_prefix(path, "/var/lib/aios/todos/"))
+	    !has_prefix(path, "/var/lib/aios/todos/") &&
+	    !has_prefix(path, "/var/lib/aios/drafts/"))
 		return 0;
 	if (strlen(path) >= 180)
 		return 0;
@@ -700,7 +703,8 @@ static int execute_action(unsigned id, const char *action, const char *target,
 	if (strcmp(action, "file.list") == 0 || strcmp(action, "sys.info") == 0 ||
 	    strcmp(action, "notes.list") == 0 || strcmp(action, "text.words") == 0 ||
 	    strcmp(action, "text.fix") == 0 || strcmp(action, "memory.recall") == 0 ||
-	    strcmp(action, "memory.list") == 0) {
+	    strcmp(action, "memory.list") == 0 || strcmp(action, "search.files") == 0 ||
+	    strcmp(action, "search.notes") == 0 || strcmp(action, "search.memory") == 0) {
 		snprintf(result, result_len, "permitted");
 		snprintf(undo, undo_len, "irreversible");
 		return 0;
@@ -952,6 +956,69 @@ static int execute_action(unsigned id, const char *action, const char *target,
 		snprintf(result, result_len, "permitted");
 		snprintf(undo, undo_len, "irreversible");
 		return 0;
+	}
+
+	if (strncmp(action, "net.", 4) == 0) {
+		const char *conn = NULL;
+		int draft = 0;
+		char secret[160];
+		struct stat sst;
+
+		if (strncmp(action, "net.email.", 10) == 0)
+			conn = "email";
+		else if (strncmp(action, "net.web.", 8) == 0)
+			conn = "web";
+		else if (strncmp(action, "net.social.", 11) == 0)
+			conn = "social";
+		draft = strcmp(action, "net.email.draft") == 0 ||
+			strcmp(action, "net.social.draft") == 0;
+		if (mkdir_p(g_secrets_dir) != 0 || chmod(g_secrets_dir, 0700) != 0) {
+			snprintf(result, result_len, "error secrets dir");
+			return -1;
+		}
+		if (draft) {
+			char path[180];
+			int fd;
+			int n;
+			char body[200];
+
+			if (mkdir_p(g_drafts_dir) != 0) {
+				snprintf(result, result_len, "error drafts dir");
+				return -1;
+			}
+			snprintf(path, sizeof path, "%s/%u.txt", g_drafts_dir, id);
+			if (!path_ok(path)) {
+				snprintf(result, result_len, "rejected bad path");
+				return -1;
+			}
+			fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+			if (fd < 0) {
+				snprintf(result, result_len, "error draft failed");
+				return -1;
+			}
+			n = snprintf(body, sizeof body, "%s\n", target);
+			if (n < 0 || write(fd, body, (size_t)n) != n || fsync(fd) != 0) {
+				close(fd);
+				snprintf(result, result_len, "error draft failed");
+				return -1;
+			}
+			close(fd);
+			snprintf(result, result_len, "drafted %s", path);
+			snprintf(undo, undo_len, "delete:%s", path);
+			return 0;
+		}
+		if (conn == NULL) {
+			snprintf(result, result_len, "not configured");
+			return -1;
+		}
+		snprintf(secret, sizeof secret, "%s/%s", g_secrets_dir, conn);
+		if (stat(secret, &sst) != 0 || !S_ISREG(sst.st_mode) || sst.st_size <= 0) {
+			snprintf(result, result_len, "not configured");
+			return -1;
+		}
+		/* Credentials stay in the secrets file. They are never copied here. */
+		snprintf(result, result_len, "not implemented");
+		return -1;
 	}
 
 	snprintf(result, result_len, "unknown action");
@@ -1979,6 +2046,8 @@ int main(int argc, char **argv)
 	copy_env(g_backup_dir, sizeof g_backup_dir, "AIOS_AUDIT_BACKUP", "/var/lib/aios/backups");
 	copy_env(g_memory_path, sizeof g_memory_path, "AIOS_MEMORY_FILE", "/var/lib/aios/memory/memories.jsonl");
 	copy_env(g_memory_conf, sizeof g_memory_conf, "AIOS_MEMORY_CONF", "/etc/aios/memory.conf");
+	copy_env(g_secrets_dir, sizeof g_secrets_dir, "AIOS_SECRETS_DIR", "/var/lib/aios/secrets");
+	copy_env(g_drafts_dir, sizeof g_drafts_dir, "AIOS_DRAFTS_DIR", "/var/lib/aios/drafts");
 
 	if (strcmp(base_name(argv[0]), "aios-auditd") == 0 && argc == 1)
 		return daemon_main();

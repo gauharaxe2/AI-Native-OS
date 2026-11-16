@@ -24,6 +24,8 @@ export AIOS_AUDIT_POLICY="$ROOT/services/aios-auditd/policy.conf"
 export AIOS_AUDIT_BACKUP="$work/backups"
 export AIOS_MEMORY_FILE="$work/memories.jsonl"
 export AIOS_MEMORY_CONF="$work/memory.conf"
+export AIOS_SECRETS_DIR="$work/secrets"
+export AIOS_DRAFTS_DIR="$work/drafts"
 printf '%s\n' 'enabled=1' > "$work/memory.conf"
 
 "$work/aios-auditd" &
@@ -151,6 +153,37 @@ if grep -q 'should not stick' "$work/memories.jsonl"; then
     exit 1
 fi
 printf '%s\n' 'enabled=1' > "$work/memory.conf"
+
+draft_out=$("$work/aios-audit" request net.email.draft "hello ada")
+printf '%s\n' "$draft_out" | grep -q 'drafted '
+draft_path=$(printf '%s\n' "$draft_out" | sed -n 's/.*drafted //p' | awk '{print $1}')
+test -f "$draft_path"
+grep -q 'hello ada' "$draft_path"
+"$work/aios-audit" request net.email.send hello > "$work/send.out" &
+send_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/send.out"; then
+        break
+    fi
+    sleep 0.05
+done
+send_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/send.out" | head -n 1)
+"$work/aios-audit" approve "$send_id" | grep -q 'not configured'
+wait "$send_child"
+grep -q 'not configured' "$work/send.out"
+if [[ -e "$work/secrets-leak" ]]; then
+    echo "audit-selftest: unexpected secret file" >&2
+    exit 1
+fi
+mode=$(stat -c %a "$work/secrets")
+if [[ "$mode" != 700 ]]; then
+    echo "audit-selftest: secrets dir mode is $mode" >&2
+    exit 1
+fi
+
+"$work/aios-audit" request search.files Paris | grep -q 'permitted'
+"$work/aios-audit" request search.notes Paris | grep -q 'permitted'
+"$work/aios-audit" request search.memory Paris | grep -q 'permitted'
 
 "$work/aios-audit" list | grep -q 'file.create'
 "$work/aios-audit" list | grep -q 'model.local'
