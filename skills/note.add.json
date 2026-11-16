@@ -1,1 +1,1 @@
-{"name":"note.add","description":"Create a note under /var/lib/aios/notes","arguments":"name","action":"notes.add","risk":"low","exec":"audit"}
+{"name":"note.add","description":"Create a note or todo under /var/lib/aios/notes","arguments":"name","action":"notes.add","risk":"low","exec":"audit"}

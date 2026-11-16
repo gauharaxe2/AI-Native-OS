@@ -1,1 +1,1 @@
-{"name":"note.list","description":"List notes and finished notes","arguments":"","action":"notes.list","risk":"low","exec":"local"}
+{"name":"note.list","description":"List notes, todos, and finished items","arguments":"","action":"notes.list","risk":"low","exec":"local"}

@@ -107,11 +107,111 @@ cmd_exec() {
     action=$(json_field "$file" action)
     arguments=$(json_field "$file" arguments)
     target=$(build_target "$arguments" "$@") || return 1
+    kind=$(json_field "$file" exec)
     if ! command -v aios-audit >/dev/null 2>&1; then
         printf '%s\n' "aios-agent: aios-audit is not installed" >&2
         return 1
     fi
-    aios-audit request "$action" "$target"
+    # Stream each audit line as it arrives. Ask actions stay pending until
+    # approve or deny, and a captured variable would hide that line.
+    log=/tmp/aios-agent-$$.log
+    : > "$log"
+    aios-audit request "$action" "$target" | while IFS= read -r line; do
+        printf '%s\n' "$line"
+        printf '%s\n' "$line" >> "$log"
+    done
+    if [ "$kind" = local ] && grep -q '^allowed ' "$log"; then
+        run_local "$action" "$target"
+    fi
+    if grep -q '^allowed ' "$log"; then
+        rm -f "$log"
+        return 0
+    fi
+    rm -f "$log"
+    return 1
+}
+
+run_local() {
+    action=$1
+    target=$2
+    case "$action" in
+        file.list)
+            path_ok "$target" || {
+                printf '%s\n' "aios-agent: refused path" >&2
+                return 1
+            }
+            ls -1 "$target"
+            ;;
+        notes.list)
+            printf '%s\n' "notes:"
+            if [ -d /var/lib/aios/notes ]; then
+                for entry in /var/lib/aios/notes/*; do
+                    [ -f "$entry" ] || continue
+                    printf '%s\n' "$(basename "$entry")"
+                done
+            fi
+            printf '%s\n' "done:"
+            if [ -d /var/lib/aios/notes/done ]; then
+                for entry in /var/lib/aios/notes/done/*; do
+                    [ -f "$entry" ] || continue
+                    printf '%s\n' "$(basename "$entry")"
+                done
+            fi
+            ;;
+        sys.info)
+            case "$target" in
+                disk|all)
+                    printf '%s\n' "disk:"
+                    df -k / 2>/dev/null || df /
+                    ;;
+            esac
+            case "$target" in
+                memory|all)
+                    printf '%s\n' "memory:"
+                    grep -E 'MemTotal|MemFree|MemAvailable' /proc/meminfo 2>/dev/null || printf '%s\n' "memory: unavailable"
+                    ;;
+            esac
+            case "$target" in
+                uptime|all)
+                    if [ -r /proc/uptime ]; then
+                        read -r up _ < /proc/uptime
+                        printf '%s\n' "uptime: ${up}s"
+                    else
+                        printf '%s\n' "uptime: unavailable"
+                    fi
+                    ;;
+            esac
+            case "$target" in
+                model|all)
+                    printf '%s\n' "model:"
+                    if command -v aios-model >/dev/null 2>&1; then
+                        aios-model status
+                    else
+                        printf '%s\n' "model: not installed"
+                    fi
+                    ;;
+            esac
+            ;;
+        text.words)
+            path_ok "$target" || {
+                printf '%s\n' "aios-agent: refused path" >&2
+                return 1
+            }
+            wc -w "$target"
+            ;;
+        text.fix)
+            path_ok "$target" || {
+                printf '%s\n' "aios-agent: refused path" >&2
+                return 1
+            }
+            if ! command -v aios-model >/dev/null 2>&1; then
+                printf '%s\n' "aios-agent: local model is not installed" >&2
+                return 1
+            fi
+            body=$(dd if="$target" bs=400 count=1 2>/dev/null)
+            aios-model ask "Fix grammar and spelling. Reply with the corrected text only. Text: ${body}"
+            ;;
+    esac
 }
 
 one_word() {
@@ -142,9 +242,16 @@ fallback_plan() {
     FB_A1=
     FB_A2=
     case "$low" in
-        *"create a note called"*)
+        *"create a note called"*|*"add a todo called"*|*"add todo called"*)
             FB_SKILL=note.add
             FB_A1=$(one_word "$(printf '%s' "$1" | sed 's/.*[Cc]alled[[:space:]]*//')")
+            ;;
+        *"done todo "*)
+            FB_SKILL=note.done
+            FB_A1=$(one_word "$(printf '%s' "$1" | sed 's/.*[Tt]odo[[:space:]]*//')")
+            ;;
+        *"list todos"*|*"show todos"*)
+            FB_SKILL=note.list
             ;;
         *"done note "*|*"mark note "*)
             FB_SKILL=note.done
