@@ -22,6 +22,9 @@ export AIOS_AUDIT_LOG="$work/audit.log"
 export AIOS_AUDIT_SOCK="$work/audit.sock"
 export AIOS_AUDIT_POLICY="$ROOT/services/aios-auditd/policy.conf"
 export AIOS_AUDIT_BACKUP="$work/backups"
+export AIOS_MEMORY_FILE="$work/memories.jsonl"
+export AIOS_MEMORY_CONF="$work/memory.conf"
+printf '%s\n' 'enabled=1' > "$work/memory.conf"
 
 "$work/aios-auditd" &
 pid=$!
@@ -120,6 +123,34 @@ sort_exec=$(sed -n 's/^allowed id=\([0-9][0-9]*\).*/\1/p' "$work/sort.out" | hea
 test -f "$sort_dir/a.txt"
 test -f "$sort_dir/b.jpg"
 test ! -f "$sort_dir/docs/a.txt"
+
+mem_out=$("$work/aios-audit" request memory.remember "the capital of France is Paris")
+printf '%s\n' "$mem_out" | grep -q '^allowed '
+printf '%s\n' "$mem_out" | grep -q 'remembered id='
+grep -q 'Paris' "$work/memories.jsonl"
+"$work/aios-audit" request memory.forget "Paris" > "$work/forget.out" &
+forget_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/forget.out"; then
+        break
+    fi
+    sleep 0.05
+done
+grep -q 'memory.forget' "$work/forget.out"
+forget_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/forget.out" | head -n 1)
+"$work/aios-audit" approve "$forget_id" | grep -q 'forgot id='
+wait "$forget_child"
+grep -q $'\t1$' "$work/memories.jsonl"
+forget_exec=$(sed -n 's/^allowed id=\([0-9][0-9]*\).*/\1/p' "$work/forget.out" | head -n 1)
+"$work/aios-audit" undo "$forget_exec" | grep -q 'remembered id='
+grep -q $'\t0$' "$work/memories.jsonl"
+printf '%s\n' 'enabled=0' > "$work/memory.conf"
+"$work/aios-audit" request memory.remember "should not stick" | grep -q 'memory disabled'
+if grep -q 'should not stick' "$work/memories.jsonl"; then
+    echo "audit-selftest: memory stored while disabled" >&2
+    exit 1
+fi
+printf '%s\n' 'enabled=1' > "$work/memory.conf"
 
 "$work/aios-audit" list | grep -q 'file.create'
 "$work/aios-audit" list | grep -q 'model.local'

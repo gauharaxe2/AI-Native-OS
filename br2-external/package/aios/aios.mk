@@ -26,6 +26,8 @@ define AIOS_INSTALL_TARGET_CMDS
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/lib/aios/skills
 	$(INSTALL) -m 0644 $(wildcard $(AIOS_REPO)/skills/*.json) \
 		$(TARGET_DIR)/usr/lib/aios/skills/
+	$(INSTALL) -D -m 0644 $(AIOS_REPO)/shell/memory.conf \
+		$(TARGET_DIR)/etc/aios/memory.conf
 endef
 
 $(eval $(generic-package))

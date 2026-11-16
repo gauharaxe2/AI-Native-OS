@@ -79,7 +79,12 @@ status() {
 
     printf '%s\n' "model:     ${model_name}"
     printf '%s\n' "services:"
-    printf '%s\n' "  memory     not installed"
+    if [ -f /etc/aios/memory.conf ] || [ -f "$(dirname "$0")/../skills/memory.remember.json" ]; then
+        memory_value=installed
+    else
+        memory_value="not installed"
+    fi
+    printf '%s\n' "  memory     ${memory_value}"
     printf '%s\n' "  agent      ${agent_value}"
     printf '%s\n' "  scheduler  ${scheduler_value}"
     printf '%s\n' "  audit      ${audit_value}"
@@ -219,7 +224,21 @@ case "${1:-status}" in
             printf '%s\n' "aios: aios-model is not installed" >&2
             exit 1
         fi
-        aios-model ask "$1"
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        mem=""
+        if [ -x "$agent" ]; then
+            mem=$("$agent" context "$1")
+        fi
+        if [ -n "$mem" ]; then
+            printf '%s\n' "$mem"
+            aios-model ask "$mem
+Question: $1"
+        else
+            aios-model ask "$1"
+        fi
         ;;
     cloud)
         shift

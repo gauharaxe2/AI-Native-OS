@@ -1,0 +1,1 @@
+{"name":"memory.remember","description":"Store a personal memory on this device","arguments":"text","action":"memory.remember","risk":"low","exec":"audit"}

@@ -29,6 +29,8 @@ static char g_log_path[256] = "/var/lib/aios/audit.log";
 static char g_sock_path[108] = "/run/aios/audit.sock";
 static char g_policy_path[256] = "/etc/aios/policy.conf";
 static char g_backup_dir[256] = "/var/lib/aios/backups";
+static char g_memory_path[256] = "/var/lib/aios/memory/memories.jsonl";
+static char g_memory_conf[256] = "/etc/aios/memory.conf";
 static char g_prev[65];
 static unsigned g_next_id = 1;
 
@@ -478,6 +480,160 @@ static int copy_file(const char *src, const char *dst)
 
 static int name_ok(const char *s, size_t max);
 
+static int memory_enabled(void)
+{
+	FILE *f;
+	char line[128];
+
+	f = fopen(g_memory_conf, "r");
+	if (f == NULL)
+		return 1;
+	while (fgets(line, sizeof line, f) != NULL) {
+		if (strncmp(line, "enabled=", 8) == 0) {
+			fclose(f);
+			if (line[8] == '0' || strncmp(line + 8, "off", 3) == 0 ||
+			    strncmp(line + 8, "no", 2) == 0)
+				return 0;
+			return 1;
+		}
+	}
+	fclose(f);
+	return 1;
+}
+
+static int memory_parent(void)
+{
+	char dir[256];
+	char *slash;
+
+	snprintf(dir, sizeof dir, "%s", g_memory_path);
+	slash = strrchr(dir, '/');
+	if (slash == NULL || slash == dir)
+		return -1;
+	*slash = '\0';
+	return mkdir_p(dir);
+}
+
+static int memory_max_id(void)
+{
+	FILE *f;
+	char line[512];
+	int max = 0;
+
+	f = fopen(g_memory_path, "r");
+	if (f == NULL)
+		return 0;
+	while (fgets(line, sizeof line, f) != NULL) {
+		int id = atoi(line);
+		if (id > max)
+			max = id;
+	}
+	fclose(f);
+	return max;
+}
+
+static int memory_set_flag(int id, int gone)
+{
+	FILE *in;
+	FILE *out;
+	char tmp[320];
+	char line[512];
+	int found = 0;
+
+	snprintf(tmp, sizeof tmp, "%s.tmp", g_memory_path);
+	in = fopen(g_memory_path, "r");
+	if (in == NULL)
+		return -1;
+	out = fopen(tmp, "w");
+	if (out == NULL) {
+		fclose(in);
+		return -1;
+	}
+	while (fgets(line, sizeof line, in) != NULL) {
+		char *tab;
+		char *tab2;
+		if (atoi(line) == id && (tab = strchr(line, '\t')) != NULL &&
+		    (tab2 = strchr(tab + 1, '\t')) != NULL) {
+			tab2[1] = gone ? '1' : '0';
+			found = 1;
+		}
+		fputs(line, out);
+	}
+	fclose(in);
+	if (fclose(out) != 0 || !found) {
+		unlink(tmp);
+		return -1;
+	}
+	if (rename(tmp, g_memory_path) != 0)
+		return -1;
+	return 0;
+}
+
+static int memory_active(int id)
+{
+	FILE *f;
+	char line[512];
+	int ok = 0;
+
+	f = fopen(g_memory_path, "r");
+	if (f == NULL)
+		return 0;
+	while (fgets(line, sizeof line, f) != NULL) {
+		char *tab;
+		char *tab2;
+		if (atoi(line) == id && (tab = strchr(line, '\t')) != NULL &&
+		    (tab2 = strchr(tab + 1, '\t')) != NULL && tab2[1] == '0') {
+			ok = 1;
+			break;
+		}
+	}
+	fclose(f);
+	return ok;
+}
+
+static int memory_find(const char *text, int *id_out)
+{
+	FILE *f;
+	char line[512];
+
+	f = fopen(g_memory_path, "r");
+	if (f == NULL)
+		return -1;
+	while (fgets(line, sizeof line, f) != NULL) {
+		char *tab = strchr(line, '\t');
+		char *tab2;
+		char saved;
+		if (tab == NULL)
+			continue;
+		tab2 = strchr(tab + 1, '\t');
+		if (tab2 == NULL || tab2[1] != '0')
+			continue;
+		saved = tab2[0];
+		tab2[0] = '\0';
+		if (strcmp(tab + 1, text) == 0 || strstr(tab + 1, text) != NULL) {
+			*id_out = atoi(line);
+			tab2[0] = saved;
+			fclose(f);
+			return 0;
+		}
+		tab2[0] = saved;
+	}
+	fclose(f);
+	return -1;
+}
+
+static int all_digits(const char *s)
+{
+	if (s == NULL || s[0] == '\0')
+		return 0;
+	while (*s != '\0') {
+		if (!isdigit((unsigned char)*s))
+			return 0;
+		s++;
+	}
+	return 1;
+}
+
 static int execute_action(unsigned id, const char *action, const char *target,
 	char *result, size_t result_len, char *undo, size_t undo_len)
 {
@@ -488,9 +644,63 @@ static int execute_action(unsigned id, const char *action, const char *target,
 	snprintf(undo, undo_len, "irreversible");
 	snprintf(backup, sizeof backup, "%s/%u", g_backup_dir, id);
 
+	if (strncmp(action, "memory.", 7) == 0 && !memory_enabled()) {
+		snprintf(result, result_len, "memory disabled");
+		return -1;
+	}
+
+	if (strcmp(action, "memory.remember") == 0) {
+		int mem_id;
+		int fd;
+		char row[400];
+		int n;
+
+		if (target[0] == '\0' || strchr(target, '\t') != NULL) {
+			snprintf(result, result_len, "rejected bad memory");
+			return -1;
+		}
+		if (memory_parent() != 0) {
+			snprintf(result, result_len, "error memory dir");
+			return -1;
+		}
+		mem_id = memory_max_id() + 1;
+		fd = open(g_memory_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+		if (fd < 0) {
+			snprintf(result, result_len, "error memory write failed");
+			return -1;
+		}
+		n = snprintf(row, sizeof row, "%d\t%s\t0\n", mem_id, target);
+		if (n < 0 || write(fd, row, (size_t)n) != n || fsync(fd) != 0) {
+			close(fd);
+			snprintf(result, result_len, "error memory write failed");
+			return -1;
+		}
+		close(fd);
+		snprintf(result, result_len, "remembered id=%d", mem_id);
+		snprintf(undo, undo_len, "memdrop:%d", mem_id);
+		return 0;
+	}
+
+	if (strcmp(action, "memory.forget") == 0) {
+		int mem_id = 0;
+
+		if (all_digits(target))
+			mem_id = atoi(target);
+		else if (memory_find(target, &mem_id) != 0)
+			mem_id = 0;
+		if (mem_id <= 0 || !memory_active(mem_id) || memory_set_flag(mem_id, 1) != 0) {
+			snprintf(result, result_len, "error memory not found");
+			return -1;
+		}
+		snprintf(result, result_len, "forgot id=%d", mem_id);
+		snprintf(undo, undo_len, "memkeep:%d", mem_id);
+		return 0;
+	}
+
 	if (strcmp(action, "file.list") == 0 || strcmp(action, "sys.info") == 0 ||
 	    strcmp(action, "notes.list") == 0 || strcmp(action, "text.words") == 0 ||
-	    strcmp(action, "text.fix") == 0) {
+	    strcmp(action, "text.fix") == 0 || strcmp(action, "memory.recall") == 0 ||
+	    strcmp(action, "memory.list") == 0) {
 		snprintf(result, result_len, "permitted");
 		snprintf(undo, undo_len, "irreversible");
 		return 0;
@@ -750,6 +960,24 @@ static int execute_action(unsigned id, const char *action, const char *target,
 
 static int apply_undo(const char *undo, char *result, size_t result_len)
 {
+	if (strncmp(undo, "memdrop:", 8) == 0) {
+		int mem_id = atoi(undo + 8);
+		if (memory_set_flag(mem_id, 1) != 0) {
+			snprintf(result, result_len, "error undo memory failed");
+			return -1;
+		}
+		snprintf(result, result_len, "forgot id=%d", mem_id);
+		return 0;
+	}
+	if (strncmp(undo, "memkeep:", 8) == 0) {
+		int mem_id = atoi(undo + 8);
+		if (memory_set_flag(mem_id, 0) != 0) {
+			snprintf(result, result_len, "error undo memory failed");
+			return -1;
+		}
+		snprintf(result, result_len, "remembered id=%d", mem_id);
+		return 0;
+	}
 	if (strncmp(undo, "delete:", 7) == 0) {
 		const char *path = undo + 7;
 		if (!path_ok(path) || unlink(path) != 0) {
@@ -821,9 +1049,9 @@ struct policy {
 	char risk[8][16];
 	char risk_decision[8][16];
 	int nrisk;
-	char action[32][64];
-	char action_risk[32][16];
-	char action_decision[32][16];
+	char action[64][64];
+	char action_risk[64][16];
+	char action_decision[64][16];
 	int naction;
 };
 
@@ -851,7 +1079,7 @@ static int load_policy(struct policy *pol, char *err, size_t errlen)
 			snprintf(pol->risk[pol->nrisk], 16, "%s", a);
 			snprintf(pol->risk_decision[pol->nrisk], 16, "%s", b);
 			pol->nrisk++;
-		} else if (strcmp(kind, "action") == 0 && pol->naction < 32) {
+		} else if (strcmp(kind, "action") == 0 && pol->naction < 64) {
 			snprintf(pol->action[pol->naction], 64, "%s", a);
 			snprintf(pol->action_risk[pol->naction], 16, "%s", b);
 			if (n >= 4)
@@ -1749,6 +1977,8 @@ int main(int argc, char **argv)
 	copy_env(g_sock_path, sizeof g_sock_path, "AIOS_AUDIT_SOCK", "/run/aios/audit.sock");
 	copy_env(g_policy_path, sizeof g_policy_path, "AIOS_AUDIT_POLICY", "/etc/aios/policy.conf");
 	copy_env(g_backup_dir, sizeof g_backup_dir, "AIOS_AUDIT_BACKUP", "/var/lib/aios/backups");
+	copy_env(g_memory_path, sizeof g_memory_path, "AIOS_MEMORY_FILE", "/var/lib/aios/memory/memories.jsonl");
+	copy_env(g_memory_conf, sizeof g_memory_conf, "AIOS_MEMORY_CONF", "/etc/aios/memory.conf");
 
 	if (strcmp(base_name(argv[0]), "aios-auditd") == 0 && argc == 1)
 		return daemon_main();
