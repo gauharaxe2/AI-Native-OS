@@ -3,7 +3,7 @@
 # aios — status, audit, and local model CLI for AI Native OS.
 # POSIX sh for BusyBox ash.
 
-VERSION=0.4.0-phase4
+VERSION=0.5.0-phase5
 
 status() {
     hostname_value=$(hostname 2>/dev/null || printf '%s' unknown)
@@ -246,8 +246,8 @@ case "${1:-status}" in
         fi
         if [ -n "$mem" ]; then
             printf '%s\n' "$mem"
-            aios-model ask "$mem
-Question: $1"
+            flat=$(printf '%s Question: %s' "$mem" "$1" | tr '\n' ' ')
+            aios-model ask "$flat"
         else
             aios-model ask "$1"
         fi

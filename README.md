@@ -8,7 +8,7 @@ There is no Android or AOSP userspace, and no GNOME or KDE. A neural processing 
 
 The owner of the project is Gauhar Nadeem.
 
-This tree is **phase 4**. It boots a small aarch64 image, records actions in `aios-auditd`, runs a local model through `aios-modeld`, and turns a request into a registered skill with `aios do`. Cloud inference is an audit stub only.
+This tree is **phase 5**. It boots a small aarch64 image, records actions in `aios-auditd`, runs a local model, turns a request into a skill with `aios do`, and keeps personal memory on the device. Connectors are offline stubs. Cloud inference is an audit stub only.
 
 ## Vision
 
@@ -87,9 +87,9 @@ Images land in `output/images/` (`Image`, `rootfs.ext2`, and a `rootfs.ext4` sym
 1. **Phase 1.** Buildroot image, `ai-os-init`, `aios status`, QEMU aarch64 `virt`.
 2. **Permission and audit.** `aios-auditd`, a hash-chained log, allow/ask/deny policy, and undo for the demo file actions. Details are in [docs/audit-and-permissions.md](docs/audit-and-permissions.md).
 3. **Model scheduler.** llama.cpp on CPU, `aios ask` for a local SmolLM2 model, and `model.cloud` as an ask-only audit stub. See [docs/model-scheduler.md](docs/model-scheduler.md).
-4. **Actions and skills (this tree).** A skill registry, `aios do`, and core file, system, note, and text skills. Deletes and bulk moves wait for `aios approve`. See [docs/actions-and-skills.md](docs/actions-and-skills.md).
-5. **Text shell, then voice.** Speech-to-text with whisper.cpp and a text-to-speech path.
-6. **On-device memory.** A personal memory and context service, permissioned, local by default.
+4. **Actions and skills.** A skill registry, `aios do`, and core file, system, note, and text skills. Deletes and bulk moves wait for `aios approve`. See [docs/actions-and-skills.md](docs/actions-and-skills.md).
+5. **Memory and connectors (this tree).** On-device memory, local search, and offline stubs for email, web search, and social posts. Sending waits for approval. See [docs/memory-and-connectors.md](docs/memory-and-connectors.md).
+6. **Text shell, then voice.** Speech-to-text with whisper.cpp and a text-to-speech path.
 7. **More hardware.** Raspberry Pi 5 board config, then experiments on phones that boot mainline Linux.
 
 ## Development image

@@ -10,8 +10,8 @@ mkdir -p "${TARGET_DIR}/usr/lib" "${TARGET_DIR}/etc"
 cat > "${TARGET_DIR}/usr/lib/os-release" <<'EOF'
 NAME="AI Native OS"
 ID=aios
-VERSION="0.4.0-phase4"
-VERSION_ID=0.4.0-phase4
+VERSION="0.5.0-phase5"
+VERSION_ID=0.5.0-phase5
 PRETTY_NAME="AI Native OS, by Axe's Era Enterprises"
 HOME_URL="https://www.gauharaxe.org"
 VENDOR_NAME="Axe's Era Enterprises"

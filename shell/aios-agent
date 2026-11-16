@@ -547,9 +547,7 @@ ask_model() {
     short=$(printf '%s' "$1" | cut -c 1-160)
     mem=$(cmd_context "$1" | head -n 3)
     if [ -n "$mem" ]; then
-        prompt="Using these memories when they help:
-${mem}
-Reply with only JSON {\"skill\":\"note.add\",\"arguments\":{\"name\":\"x\"}}. User: ${short}"
+        prompt=$(printf 'Using these memories when they help: %s Reply with only JSON {"skill":"note.add","arguments":{"name":"x"}}. User: %s' "$mem" "$short" | tr '\n' ' ')
     else
         prompt="Reply with only JSON {\"skill\":\"note.add\",\"arguments\":{\"name\":\"x\"}}. Use one of: note.add name, note.list, note.done name, file.list path, file.create path, file.move src dst, file.delete path, file.sort path, sys.info topic, text.words path, text.fix path, system.poweroff, memory.remember text, memory.recall query, memory.forget query, memory.list. User: ${short}"
     fi
