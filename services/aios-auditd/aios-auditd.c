@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -33,6 +34,8 @@ static char g_memory_path[256] = "/var/lib/aios/memory/memories.jsonl";
 static char g_memory_conf[256] = "/etc/aios/memory.conf";
 static char g_secrets_dir[256] = "/var/lib/aios/secrets";
 static char g_drafts_dir[256] = "/var/lib/aios/drafts";
+static char g_net_bin[256] = "/usr/bin/aios-net";
+static char g_net_conf[256] = "/etc/aios/net.conf";
 static char g_prev[65];
 static unsigned g_next_id = 1;
 
@@ -637,6 +640,160 @@ static int all_digits(const char *s)
 	return 1;
 }
 
+static void scrub_proxies(void)
+{
+	unsetenv("http_proxy");
+	unsetenv("https_proxy");
+	unsetenv("HTTP_PROXY");
+	unsetenv("HTTPS_PROXY");
+	unsetenv("ALL_PROXY");
+	unsetenv("all_proxy");
+	unsetenv("no_proxy");
+	unsetenv("NO_PROXY");
+}
+
+static void one_line(char *s)
+{
+	size_t r;
+	size_t w = 0;
+
+	for (r = 0; s[r] != '\0'; r++) {
+		unsigned char c = (unsigned char)s[r];
+		if (c < 32 || c == 127 || c == '"' || c == '\\')
+			continue;
+		s[w++] = (char)c;
+	}
+	s[w] = '\0';
+}
+
+static const char *net_verb(const char *action)
+{
+	if (strcmp(action, "net.email.list") == 0)
+		return "email-list";
+	if (strcmp(action, "net.email.read") == 0)
+		return "email-read";
+	if (strcmp(action, "net.email.send") == 0)
+		return "email-send";
+	if (strcmp(action, "net.web.query") == 0)
+		return "web-query";
+	if (strcmp(action, "net.social.post") == 0)
+		return "social-post";
+	return NULL;
+}
+
+/* Run aios-net only after the policy decision is allow. The secret path is
+ * an argument. The secret bytes are not copied into the result. */
+static int run_net_client(const char *verb, const char *secret, const char *target,
+	char *out, size_t out_len)
+{
+	int pipes[2];
+	pid_t pid;
+	char buf[512];
+	size_t used = 0;
+	int status = 1;
+	int i;
+
+	snprintf(out, out_len, "error network");
+	if (verb == NULL || secret == NULL || target == NULL) {
+		snprintf(out, out_len, "not configured");
+		return -1;
+	}
+	if (access(g_net_bin, X_OK) != 0) {
+		snprintf(out, out_len, "error network client missing");
+		return -1;
+	}
+	if (pipe(pipes) != 0)
+		return -1;
+	pid = fork();
+	if (pid < 0) {
+		close(pipes[0]);
+		close(pipes[1]);
+		return -1;
+	}
+	if (pid == 0) {
+		int devnull;
+		if (dup2(pipes[1], STDOUT_FILENO) < 0)
+			_exit(127);
+		close(pipes[0]);
+		if (pipes[1] != STDOUT_FILENO)
+			close(pipes[1]);
+		devnull = open("/dev/null", O_RDONLY);
+		if (devnull >= 0) {
+			dup2(devnull, STDIN_FILENO);
+			if (devnull != STDIN_FILENO)
+				close(devnull);
+		}
+		scrub_proxies();
+		setenv("AIOS_NET_CONF", g_net_conf, 1);
+		execl(g_net_bin, "aios-net", verb, secret, target, (char *)NULL);
+		_exit(127);
+	}
+	close(pipes[1]);
+	{
+		int flags = fcntl(pipes[0], F_GETFL, 0);
+		if (flags >= 0)
+			fcntl(pipes[0], F_SETFL, flags | O_NONBLOCK);
+	}
+	for (i = 0; i < 300; i++) {
+		struct pollfd pfd;
+		pid_t got = 0;
+		ssize_t n;
+
+		pfd.fd = pipes[0];
+		pfd.events = POLLIN;
+		poll(&pfd, 1, 100);
+		while (used + 1 < sizeof buf) {
+			n = read(pipes[0], buf + used, sizeof buf - 1 - used);
+			if (n > 0) {
+				used += (size_t)n;
+				continue;
+			}
+			break;
+		}
+		got = waitpid(pid, &status, WNOHANG);
+		if (got == pid)
+			break;
+		if (got < 0 && errno != EINTR) {
+			kill(pid, SIGKILL);
+			waitpid(pid, &status, 0);
+			break;
+		}
+	}
+	if (waitpid(pid, &status, WNOHANG) == 0) {
+		kill(pid, SIGKILL);
+		waitpid(pid, &status, 0);
+		close(pipes[0]);
+		snprintf(out, out_len, "error timeout");
+		return -1;
+	}
+	while (used + 1 < sizeof buf) {
+		ssize_t n = read(pipes[0], buf + used, sizeof buf - 1 - used);
+		if (n > 0) {
+			used += (size_t)n;
+			continue;
+		}
+		break;
+	}
+	close(pipes[0]);
+	buf[used] = '\0';
+	{
+		char *nl = strchr(buf, '\n');
+		if (nl != NULL)
+			*nl = '\0';
+	}
+	one_line(buf);
+	if (buf[0] == '\0') {
+		snprintf(out, out_len, "error network");
+		return -1;
+	}
+	snprintf(out, out_len, "%s", buf);
+	if (strcmp(buf, "not configured") == 0 || strncmp(buf, "error", 5) == 0)
+		return -1;
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+		return -1;
+	return 0;
+}
+
 static int execute_action(unsigned id, const char *action, const char *target,
 	char *result, size_t result_len, char *undo, size_t undo_len)
 {
@@ -961,7 +1118,7 @@ static int execute_action(unsigned id, const char *action, const char *target,
 	if (strncmp(action, "net.", 4) == 0) {
 		const char *conn = NULL;
 		int draft = 0;
-		char secret[160];
+		char secret[512];
 		struct stat sst;
 
 		if (strncmp(action, "net.email.", 10) == 0)
@@ -1017,8 +1174,24 @@ static int execute_action(unsigned id, const char *action, const char *target,
 			return -1;
 		}
 		/* Credentials stay in the secrets file. They are never copied here. */
-		snprintf(result, result_len, "not implemented");
-		return -1;
+		{
+			const char *verb = net_verb(action);
+			char line[512];
+			if (verb == NULL) {
+				snprintf(result, result_len, "not configured");
+				return -1;
+			}
+			if (run_net_client(verb, secret, target, line, sizeof line) != 0) {
+				if (line[0] == '\0')
+					snprintf(result, result_len, "error network");
+				else
+					snprintf(result, result_len, "%s", line);
+				return -1;
+			}
+			snprintf(result, result_len, "%s", line);
+			snprintf(undo, undo_len, "irreversible");
+			return 0;
+		}
 	}
 
 	snprintf(result, result_len, "unknown action");
@@ -2048,6 +2221,8 @@ int main(int argc, char **argv)
 	copy_env(g_memory_conf, sizeof g_memory_conf, "AIOS_MEMORY_CONF", "/etc/aios/memory.conf");
 	copy_env(g_secrets_dir, sizeof g_secrets_dir, "AIOS_SECRETS_DIR", "/var/lib/aios/secrets");
 	copy_env(g_drafts_dir, sizeof g_drafts_dir, "AIOS_DRAFTS_DIR", "/var/lib/aios/drafts");
+	copy_env(g_net_bin, sizeof g_net_bin, "AIOS_NET_BIN", "/usr/bin/aios-net");
+	copy_env(g_net_conf, sizeof g_net_conf, "AIOS_NET_CONF", "/etc/aios/net.conf");
 
 	if (strcmp(base_name(argv[0]), "aios-auditd") == 0 && argc == 1)
 		return daemon_main();

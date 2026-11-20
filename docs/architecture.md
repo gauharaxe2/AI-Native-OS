@@ -120,6 +120,7 @@ The development image logs in as root with no password on the serial console. It
 | `ai-os-init` | `services/ai-os-init/ai-os-init` as `/sbin/ai-os-init` and `/sbin/init` |
 | `aios` | `shell/aios` as `/usr/bin/aios`, the banner, the profile snippet, and the smoke script |
 | `aios-auditd` | `services/aios-auditd/` as `/usr/sbin/aios-auditd` and `/etc/aios/policy.conf` |
+| `aios-net` | `services/aios-net/` as `/usr/bin/aios-net` and `/etc/aios/net.conf` |
 
 The defconfig `aios_qemu_aarch64_defconfig` selects the Arm GNU AArch64 toolchain (so the image build does not compile GCC), Linux 6.18.7 with the QEMU `virt` board config, BusyBox, an ext4 root filesystem, and `BR2_INIT_NONE` so our init is the only init.
 

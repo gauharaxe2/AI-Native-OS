@@ -5,13 +5,31 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 sort_dir="/tmp/aios-sort-$$"
-trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$work" "$sort_dir"; rm -f "$file" "$file2"' EXIT
+mocks=()
+cleanup() {
+    local p
+    if [[ -n "${pid:-}" ]]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    fi
+    for p in "${mocks[@]:-}"; do
+        kill "$p" 2>/dev/null || true
+        wait "$p" 2>/dev/null || true
+    done
+    rm -rf "$work" "$sort_dir"
+    rm -f "$file" "$file2"
+}
+trap cleanup EXIT
 
 gcc -std=c11 -Wall -Wextra -Werror -Wno-format-truncation -O2 \
     -o "$work/aios-auditd" \
     "$ROOT/services/aios-auditd/sha256.c" \
     "$ROOT/services/aios-auditd/aios-auditd.c"
 ln -s aios-auditd "$work/aios-audit"
+gcc -std=c11 -Wall -Wextra -Werror -O2 \
+    -o "$work/aios-net" \
+    "$ROOT/services/aios-net/aios-net.c" \
+    -lssl -lcrypto
 
 file="/tmp/aios-selftest-$$.txt"
 file2="/tmp/aios-selftest-$$-b.txt"
@@ -26,7 +44,27 @@ export AIOS_MEMORY_FILE="$work/memories.jsonl"
 export AIOS_MEMORY_CONF="$work/memory.conf"
 export AIOS_SECRETS_DIR="$work/secrets"
 export AIOS_DRAFTS_DIR="$work/drafts"
+export AIOS_NET_BIN="$work/aios-net"
+export AIOS_NET_CONF="$work/net.conf"
+printf 'timeout_ms=3000\nweb.url=\nemail.smtp_host=\n' > "$work/net.conf"
 printf '%s\n' 'enabled=1' > "$work/memory.conf"
+
+start_mock() {
+    local mode=$1
+    local ready=$2
+    shift 2
+    python3 "$ROOT/scripts/mock-connectors.py" "$mode" --ready "$ready" "$@" &
+    mocks+=("$!")
+    local _
+    for _ in $(seq 1 50); do
+        if [[ -s "$ready" ]]; then
+            return 0
+        fi
+        sleep 0.05
+    done
+    echo "audit-selftest: mock $mode did not listen" >&2
+    exit 1
+}
 
 "$work/aios-auditd" &
 pid=$!
@@ -178,6 +216,110 @@ fi
 mode=$(stat -c %a "$work/secrets")
 if [[ "$mode" != 700 ]]; then
     echo "audit-selftest: secrets dir mode is $mode" >&2
+    exit 1
+fi
+
+mkdir -p "$work/secrets"
+printf 'token=s3cret-audit-web\n' > "$work/secrets/web"
+chmod 600 "$work/secrets/web"
+"$work/aios-audit" request net.web.query phase5-query > "$work/emptyq.out" &
+empty_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/emptyq.out"; then
+        break
+    fi
+    sleep 0.05
+done
+empty_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/emptyq.out" | head -n 1)
+"$work/aios-audit" approve "$empty_id" | grep -q 'not configured'
+wait "$empty_child"
+if grep -q 's3cret-audit-web' "$work/audit.log"; then
+    echo "audit-selftest: web token reached the audit log" >&2
+    exit 1
+fi
+
+start_mock http "$work/ready-deny" --out "$work/deny.out" --token 's3cret-audit-web' --kind web
+deny_port=$(cat "$work/ready-deny")
+cat > "$work/net.conf" <<EOF
+timeout_ms=3000
+web.url=http://127.0.0.1:${deny_port}/search
+web.method=GET
+web.tls_verify=0
+EOF
+"$work/aios-audit" request net.web.query phase5-query > "$work/deny-req.out" &
+deny_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/deny-req.out"; then
+        break
+    fi
+    sleep 0.05
+done
+sleep 0.2
+if [[ -s "$work/deny.out" ]]; then
+    echo "audit-selftest: web query ran before approval" >&2
+    exit 1
+fi
+deny_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/deny-req.out" | head -n 1)
+"$work/aios-audit" deny "$deny_id" | grep -q 'denied by user'
+wait "$deny_child"
+if [[ -s "$work/deny.out" ]]; then
+    echo "audit-selftest: denied web query contacted the server" >&2
+    exit 1
+fi
+
+start_mock http "$work/ready-web" --out "$work/web.out" --token 's3cret-audit-web' --kind web
+web_port=$(cat "$work/ready-web")
+cat > "$work/net.conf" <<EOF
+timeout_ms=3000
+web.url=http://127.0.0.1:${web_port}/search
+web.method=GET
+web.tls_verify=0
+EOF
+"$work/aios-audit" request net.web.query phase5-query > "$work/web-req.out" &
+web_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/web-req.out"; then
+        break
+    fi
+    sleep 0.05
+done
+web_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/web-req.out" | head -n 1)
+"$work/aios-audit" approve "$web_id" | grep -q 'query ok'
+wait "$web_child"
+grep -q 'query ok' "$work/web-req.out"
+grep -q 'auth=ok' "$work/web.out"
+grep -q 'q=phase5-query' "$work/web.out"
+if grep -q 's3cret-audit-web' "$work/audit.log"; then
+    echo "audit-selftest: web token reached the audit log after the query" >&2
+    exit 1
+fi
+
+start_mock smtp "$work/ready-smtp" --out "$work/smtp.out" --user ada --password 's3cret-audit-mail'
+smtp_port=$(cat "$work/ready-smtp")
+printf 'user=ada\npassword=s3cret-audit-mail\nfrom=ada@example.test\n' > "$work/secrets/email"
+chmod 600 "$work/secrets/email"
+cat > "$work/net.conf" <<EOF
+timeout_ms=3000
+email.smtp_host=127.0.0.1
+email.smtp_port=${smtp_port}
+email.smtp_security=plain
+email.tls_verify=0
+EOF
+"$work/aios-audit" request net.email.send "to=ada@example.test subject=hi body=hello ada" > "$work/mail-req.out" &
+mail_child=$!
+for _ in $(seq 1 50); do
+    if grep -q '^pending id=' "$work/mail-req.out"; then
+        break
+    fi
+    sleep 0.05
+done
+mail_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/mail-req.out" | head -n 1)
+"$work/aios-audit" approve "$mail_id" | grep -q 'sent to ada@example.test'
+wait "$mail_child"
+grep -q 'sent to ada@example.test' "$work/mail-req.out"
+grep -q 'hello ada' "$work/smtp.out"
+if grep -q 's3cret-audit-mail' "$work/audit.log"; then
+    echo "audit-selftest: mail password reached the audit log" >&2
     exit 1
 fi
 

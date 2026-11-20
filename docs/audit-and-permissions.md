@@ -78,4 +78,4 @@ aios approve 3
 
 Clients send one JSON line and read one JSON line back. A pending request then reads a second line when the user decides. The shell command `/usr/bin/aios-audit` is the same binary as `/usr/sbin/aios-auditd`. The image uses the shell wrapper `/usr/bin/aios`.
 
-Developer builds can point the same binary at a temporary directory with `AIOS_AUDIT_LOG`, `AIOS_AUDIT_SOCK`, `AIOS_AUDIT_POLICY`, and `AIOS_AUDIT_BACKUP`. `scripts/audit-selftest.sh` does that on the host. It does not replace the QEMU smoke test.
+Developer builds can point the same binary at a temporary directory with `AIOS_AUDIT_LOG`, `AIOS_AUDIT_SOCK`, `AIOS_AUDIT_POLICY`, and `AIOS_AUDIT_BACKUP`. `scripts/audit-selftest.sh` does that on the host. It does not replace the QEMU smoke test. `scripts/net-selftest.sh` checks SMTP, IMAP, and HTTPS against local mock servers, including the case where a proxy variable is set and ignored.
