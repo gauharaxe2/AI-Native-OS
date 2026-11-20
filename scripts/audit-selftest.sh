@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Host-side check of the audit daemon. No QEMU and no root required.
 set -euo pipefail
+trap 'echo "audit-selftest: failed: ${BASH_COMMAND} (line ${BASH_LINENO[0]})" >&2' ERR
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
@@ -231,7 +232,13 @@ for _ in $(seq 1 50); do
     sleep 0.05
 done
 empty_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/emptyq.out" | head -n 1)
-"$work/aios-audit" approve "$empty_id" | grep -q 'not configured'
+empty_ok=$("$work/aios-audit" approve "$empty_id" || true)
+printf '%s\n' "$empty_ok" | grep -q 'not configured' || {
+    echo "audit-selftest: empty endpoint returned: ${empty_ok}" >&2
+    echo "audit-selftest: pending file:" >&2
+    cat "$work/emptyq.out" >&2
+    exit 1
+}
 wait "$empty_child"
 if grep -q 's3cret-audit-web' "$work/audit.log"; then
     echo "audit-selftest: web token reached the audit log" >&2
@@ -284,10 +291,20 @@ for _ in $(seq 1 50); do
     sleep 0.05
 done
 web_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/web-req.out" | head -n 1)
-"$work/aios-audit" approve "$web_id" | grep -q 'query ok'
+web_ok=$("$work/aios-audit" approve "$web_id" || true)
+printf '%s\n' "$web_ok" | grep -q 'query ok' || {
+    echo "audit-selftest: web query returned: ${web_ok}" >&2
+    echo "audit-selftest: mock file:" >&2
+    cat "$work/web.out" >&2 || true
+    exit 1
+}
 wait "$web_child"
 grep -q 'query ok' "$work/web-req.out"
-grep -q 'auth=ok' "$work/web.out"
+grep -q 'auth=ok' "$work/web.out" || {
+    echo "audit-selftest: web mock log:" >&2
+    cat "$work/web.out" >&2 || true
+    exit 1
+}
 grep -q 'q=phase5-query' "$work/web.out"
 if grep -q 's3cret-audit-web' "$work/audit.log"; then
     echo "audit-selftest: web token reached the audit log after the query" >&2
@@ -314,7 +331,13 @@ for _ in $(seq 1 50); do
     sleep 0.05
 done
 mail_id=$(sed -n 's/^pending id=\([0-9][0-9]*\).*/\1/p' "$work/mail-req.out" | head -n 1)
-"$work/aios-audit" approve "$mail_id" | grep -q 'sent to ada@example.test'
+mail_ok=$("$work/aios-audit" approve "$mail_id" || true)
+printf '%s\n' "$mail_ok" | grep -q 'sent to ada@example.test' || {
+    echo "audit-selftest: smtp returned: ${mail_ok}" >&2
+    echo "audit-selftest: smtp mock:" >&2
+    cat "$work/smtp.out" >&2 || true
+    exit 1
+}
 wait "$mail_child"
 grep -q 'sent to ada@example.test' "$work/mail-req.out"
 grep -q 'hello ada' "$work/smtp.out"
