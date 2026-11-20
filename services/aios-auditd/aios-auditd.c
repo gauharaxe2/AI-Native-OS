@@ -691,7 +691,6 @@ static int run_net_client(const char *verb, const char *secret, const char *targ
 	char buf[512];
 	size_t used = 0;
 	int status = 1;
-	int i;
 
 	snprintf(out, out_len, "error network");
 	if (verb == NULL || secret == NULL || target == NULL) {
@@ -734,37 +733,50 @@ static int run_net_client(const char *verb, const char *secret, const char *targ
 		if (flags >= 0)
 			fcntl(pipes[0], F_SETFL, flags | O_NONBLOCK);
 	}
-	for (i = 0; i < 300; i++) {
-		struct pollfd pfd;
-		pid_t got = 0;
-		ssize_t n;
+	/* A fixed iteration count can expire early when poll is interrupted.
+	 * The deadline is wall time, and it stays longer than aios-net's own timeout. */
+	{
+		struct timespec start;
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &start);
+		for (;;) {
+			struct pollfd pfd;
+			pid_t got;
+			ssize_t n;
+			long elapsed;
 
-		pfd.fd = pipes[0];
-		pfd.events = POLLIN;
-		poll(&pfd, 1, 100);
-		while (used + 1 < sizeof buf) {
-			n = read(pipes[0], buf + used, sizeof buf - 1 - used);
-			if (n > 0) {
-				used += (size_t)n;
-				continue;
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			elapsed = (now.tv_sec - start.tv_sec) * 1000L +
+				(now.tv_nsec - start.tv_nsec) / 1000000L;
+			if (elapsed >= 20000L) {
+				kill(pid, SIGKILL);
+				waitpid(pid, &status, 0);
+				close(pipes[0]);
+				snprintf(out, out_len, "error timeout");
+				return -1;
 			}
-			break;
+			memset(&pfd, 0, sizeof pfd);
+			pfd.fd = pipes[0];
+			pfd.events = POLLIN;
+			if (poll(&pfd, 1, 200) < 0 && errno != EINTR)
+				break;
+			while (used + 1 < sizeof buf) {
+				n = read(pipes[0], buf + used, sizeof buf - 1 - used);
+				if (n > 0) {
+					used += (size_t)n;
+					continue;
+				}
+				break;
+			}
+			got = waitpid(pid, &status, WNOHANG);
+			if (got == pid)
+				break;
+			if (got < 0 && errno != EINTR) {
+				kill(pid, SIGKILL);
+				waitpid(pid, &status, 0);
+				break;
+			}
 		}
-		got = waitpid(pid, &status, WNOHANG);
-		if (got == pid)
-			break;
-		if (got < 0 && errno != EINTR) {
-			kill(pid, SIGKILL);
-			waitpid(pid, &status, 0);
-			break;
-		}
-	}
-	if (waitpid(pid, &status, WNOHANG) == 0) {
-		kill(pid, SIGKILL);
-		waitpid(pid, &status, 0);
-		close(pipes[0]);
-		snprintf(out, out_len, "error timeout");
-		return -1;
 	}
 	while (used + 1 < sizeof buf) {
 		ssize_t n = read(pipes[0], buf + used, sizeof buf - 1 - used);

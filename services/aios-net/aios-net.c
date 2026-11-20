@@ -230,7 +230,12 @@ static int conn_wait(struct conn *c, int writing)
 		}
 		if (rc < 0)
 			return -1;
-		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
+		/* POLLHUP can arrive together with the last buffered bytes. */
+		if (pfd.revents & POLLIN)
+			return 0;
+		if (pfd.revents & POLLHUP)
+			return 0;
+		if (pfd.revents & (POLLERR | POLLNVAL))
 			return -1;
 		return 0;
 	}
@@ -506,6 +511,8 @@ static int open_conn(struct conn *c, const char *host, int port, const char *sec
 	c->fd = tcp_connect(host, port, timeout_ms);
 	if (c->fd < 0)
 		return g_io_timeout ? -2 : -1;
+	/* A failed earlier address must not turn a later success into a timeout. */
+	g_io_timeout = 0;
 	if (strcmp(security, "tls") == 0) {
 		if (tls_wrap(c, host, verify, ca) != 0) {
 			conn_close(c);
