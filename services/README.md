@@ -8,6 +8,10 @@ Long-running system programs live here. Buildroot packages under `br2-external/p
 
 `aios-auditd/` is the permission and audit daemon. It keeps the hash-chained log and applies `/etc/aios/policy.conf`. See [docs/audit-and-permissions.md](../docs/audit-and-permissions.md).
 
+`aios-voiced/` listens for push-to-talk and wake requests, runs `aios ask` or `aios do`, and speaks the result. See [docs/voice-and-gui.md](../docs/voice-and-gui.md).
+
+`aios-gui/` draws the chat, approval, audit, and launcher frame.
+
 ## Planned
 
 | Service | Role |
@@ -15,6 +19,5 @@ Long-running system programs live here. Buildroot packages under `br2-external/p
 | Memory and context | On-device, permissioned personal memory |
 | Agent runtime | Operates programs and the UI, with confirmation, and must call the audit daemon |
 | Model scheduler | Local small model via llama.cpp; cloud only with consent, recorded in the audit log |
-| Voice | whisper.cpp speech-to-text and text-to-speech, beside the text shell |
 
 Do not add model code or weights yet.

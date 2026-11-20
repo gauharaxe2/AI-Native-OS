@@ -19,6 +19,8 @@ required=(
     services/aios-auditd/sha256.h
     services/aios-auditd/policy.conf
     services/aios-modeld/aios-modeld.c
+    services/aios-voiced/aios-voiced.c
+    services/aios-gui/aios-gui.c
     services/aios-modeld/cloud.conf
     shell/README.md
     shell/aios
@@ -29,6 +31,8 @@ required=(
     scripts/run-qemu.sh
     scripts/audit-selftest.sh
     scripts/fetch-model.sh
+    scripts/fetch-voice.sh
+    scripts/voice-gui-selftest.sh
     br2-external/external.desc
     br2-external/external.mk
     br2-external/Config.in
@@ -49,6 +53,11 @@ required=(
     br2-external/package/aios-llama/aios-llama.hash
     br2-external/package/aios-llama/0001-only-cli-and-server.patch
     br2-external/package/aios-modeld/aios-modeld.mk
+    br2-external/package/aios-whisper/aios-whisper.mk
+    br2-external/package/aios-whisper/aios-whisper.hash
+    br2-external/package/aios-whisper/0001-cli-only.patch
+    br2-external/package/aios-voiced/aios-voiced.mk
+    br2-external/package/aios-gui/aios-gui.mk
     .github/workflows/ci.yml
 )
 
@@ -78,6 +87,10 @@ for key in \
     'BR2_PACKAGE_AIOS_AUDITD=y' \
     'BR2_PACKAGE_AIOS_LLAMA=y' \
     'BR2_PACKAGE_AIOS_MODELD=y' \
+    'BR2_PACKAGE_AIOS_WHISPER=y' \
+    'BR2_PACKAGE_AIOS_VOICED=y' \
+    'BR2_PACKAGE_AIOS_GUI=y' \
+    'BR2_PACKAGE_ESPEAK=y' \
     'BR2_TARGET_ROOTFS_EXT2_4=y'
 do
     if ! grep -q -F "$key" "$defconfig"; then
@@ -121,7 +134,7 @@ done < <(find scripts shell services br2-external -type f -print0)
 status_out=$(sh shell/aios status)
 printf '%s\n' "$status_out" | grep -q 'AI Native OS'
 printf '%s\n' "$status_out" | grep -q 'not installed'
-sh shell/aios version | grep -q '0.5.0-phase5'
+sh shell/aios version | grep -q '0.6.0-phase6'
 # CI does not download the GGUF. The local QEMU smoke runs the real ask.
 grep -q 'SMOKE_ASK_OK' shell/smoke.sh
 grep -q 'SMOKE_NOTE_OK' shell/smoke.sh
@@ -132,6 +145,10 @@ grep -q 'SMOKE_ASK_MEMORY_OK' shell/smoke.sh
 grep -q 'SMOKE_SEARCH_OK' shell/smoke.sh
 grep -q 'SMOKE_DRAFT_OK' shell/smoke.sh
 grep -q 'SMOKE_SEND_NOT_CONFIGURED' shell/smoke.sh
+grep -q 'SMOKE_VOICE_OK' shell/smoke.sh
+grep -q 'SMOKE_GUI_OK' shell/smoke.sh
+test -f shell/smoke.wav
+scripts/voice-gui-selftest.sh
 test -f connectors/email.json
 test -f skills/memory.remember.json
 test -f skills/note.add.json

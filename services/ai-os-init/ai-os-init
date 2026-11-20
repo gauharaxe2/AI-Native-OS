@@ -65,6 +65,15 @@ if [ -x /usr/sbin/aios-modeld ]; then
     /usr/sbin/aios-modeld &
 fi
 
+if [ -x /usr/sbin/aios-voiced ]; then
+    /usr/sbin/aios-voiced &
+fi
+
+# The framebuffer shell is optional. QEMU virt has no fb0; a Pi does.
+if [ -c /dev/fb0 ] && [ -x /usr/bin/aios-gui ]; then
+    /usr/bin/aios-gui --fb /dev/fb0 >/tmp/aios-gui.txt 2>/dev/null &
+fi
+
 if [ -r /usr/share/aios/banner.txt ]; then
     cat /usr/share/aios/banner.txt
 else

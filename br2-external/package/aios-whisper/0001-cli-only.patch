@@ -1,0 +1,26 @@
+--- a/examples/CMakeLists.txt	2026-11-20 03:11:50.052772403 +0000
++++ b/examples/CMakeLists.txt	2026-11-20 03:11:50.068772916 +0000
+@@ -103,23 +103,6 @@
+     add_subdirectory(addon.node)
+ else()
+     add_subdirectory(cli)
+-    add_subdirectory(bench)
+-    add_subdirectory(server)
+-    add_subdirectory(quantize)
+-    add_subdirectory(vad-speech-segments)
+-    add_subdirectory(parakeet-cli)
+-    add_subdirectory(parakeet-quantize)
+-    if (WHISPER_SDL2)
+-        add_subdirectory(stream)
+-        add_subdirectory(command)
+-        add_subdirectory(talk-llama)
+-        add_subdirectory(lsp)
+-        if (GGML_SYCL)
+-            add_subdirectory(sycl)
+-        endif()
+-    endif (WHISPER_SDL2)
+-
+-    add_subdirectory(deprecation-warning)
+ endif()
+ 
+ if (WHISPER_SDL2)

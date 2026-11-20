@@ -1,0 +1,11 @@
+config BR2_PACKAGE_AIOS_WHISPER
+	bool "aios-whisper"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_11
+	help
+	  CPU-only whisper.cpp for on-device speech to text. Installs
+	  whisper-cli. Weights are fetched by scripts/fetch-voice.sh and
+	  are not part of this package.
+
+comment "aios-whisper needs a toolchain w/ C++, gcc >= 11"
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_GCC_AT_LEAST_11
