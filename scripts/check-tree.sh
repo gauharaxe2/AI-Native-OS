@@ -18,6 +18,8 @@ required=(
     services/aios-auditd/sha256.c
     services/aios-auditd/sha256.h
     services/aios-auditd/policy.conf
+    services/aios-net/aios-net.c
+    services/aios-net/net.conf
     services/aios-modeld/aios-modeld.c
     services/aios-modeld/cloud.conf
     shell/README.md
@@ -28,6 +30,8 @@ required=(
     scripts/build.sh
     scripts/run-qemu.sh
     scripts/audit-selftest.sh
+    scripts/net-selftest.sh
+    scripts/mock-connectors.py
     scripts/fetch-model.sh
     br2-external/external.desc
     br2-external/external.mk
@@ -45,6 +49,8 @@ required=(
     br2-external/package/aios/aios.mk
     br2-external/package/aios-auditd/Config.in
     br2-external/package/aios-auditd/aios-auditd.mk
+    br2-external/package/aios-net/Config.in
+    br2-external/package/aios-net/aios-net.mk
     br2-external/package/aios-llama/aios-llama.mk
     br2-external/package/aios-llama/aios-llama.hash
     br2-external/package/aios-llama/0001-only-cli-and-server.patch
@@ -76,6 +82,8 @@ for key in \
     'BR2_PACKAGE_AI_OS_INIT=y' \
     'BR2_PACKAGE_AIOS=y' \
     'BR2_PACKAGE_AIOS_AUDITD=y' \
+    'BR2_PACKAGE_AIOS_NET=y' \
+    'BR2_PACKAGE_LIBOPENSSL=y' \
     'BR2_PACKAGE_AIOS_LLAMA=y' \
     'BR2_PACKAGE_AIOS_MODELD=y' \
     'BR2_TARGET_ROOTFS_EXT2_4=y'
@@ -112,16 +120,19 @@ if ! grep -q 'linux-6.18.7.tar.xz' br2-external/board/qemu-aarch64/patches/linux
 fi
 
 while IFS= read -r -d '' file; do
-    if head -n 1 "$file" | grep -q '^#!'; then
-        bash -n "$file"
-    fi
+    line=$(head -n 1 "$file")
+    case "$line" in
+        '#!'*bash|'#!'*'/sh'|'#!/bin/sh'|'#!/usr/bin/sh')
+            bash -n "$file"
+            ;;
+    esac
 done < <(find scripts shell services br2-external -type f -print0)
 
 # The status CLI should run on the host as well as in the image.
 status_out=$(sh shell/aios status)
 printf '%s\n' "$status_out" | grep -q 'AI Native OS'
 printf '%s\n' "$status_out" | grep -q 'not installed'
-sh shell/aios version | grep -q '0.5.0-phase5'
+sh shell/aios version | grep -q '0.5.1-phase5'
 # CI does not download the GGUF. The local QEMU smoke runs the real ask.
 grep -q 'SMOKE_ASK_OK' shell/smoke.sh
 grep -q 'SMOKE_NOTE_OK' shell/smoke.sh
@@ -133,6 +144,8 @@ grep -q 'SMOKE_SEARCH_OK' shell/smoke.sh
 grep -q 'SMOKE_DRAFT_OK' shell/smoke.sh
 grep -q 'SMOKE_SEND_NOT_CONFIGURED' shell/smoke.sh
 test -f connectors/email.json
+grep -q 'proxy' services/aios-net/aios-net.c
+scripts/net-selftest.sh
 test -f skills/memory.remember.json
 test -f skills/note.add.json
 test -f skills/file.sort.json

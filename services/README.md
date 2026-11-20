@@ -8,6 +8,8 @@ Long-running system programs live here. Buildroot packages under `br2-external/p
 
 `aios-auditd/` is the permission and audit daemon. It keeps the hash-chained log and applies `/etc/aios/policy.conf`. See [docs/audit-and-permissions.md](../docs/audit-and-permissions.md).
 
+`aios-net` is the connector client (`services/aios-net/`). The audit daemon runs it after a network action is allowed. It is not a model and it does not call a cloud LLM.
+
 ## Planned
 
 | Service | Role |
