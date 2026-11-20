@@ -1,0 +1,7 @@
+config BR2_PACKAGE_AIOS_VOICED
+	bool "aios-voiced"
+	help
+	  On-device voice service. Turns a wav into text with whisper-cli,
+	  runs aios ask or aios do, and speaks the reply.
+
+	  Source: services/aios-voiced/
