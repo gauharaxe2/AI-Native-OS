@@ -1,0 +1,1 @@
+{"name":"memory.forget","description":"Forget a memory after approval","arguments":"query","action":"memory.forget","risk":"high","exec":"audit"}

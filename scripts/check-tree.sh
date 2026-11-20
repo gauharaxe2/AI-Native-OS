@@ -18,7 +18,11 @@ required=(
     services/aios-auditd/sha256.c
     services/aios-auditd/sha256.h
     services/aios-auditd/policy.conf
+    services/aios-net/aios-net.c
+    services/aios-net/net.conf
     services/aios-modeld/aios-modeld.c
+    services/aios-voiced/aios-voiced.c
+    services/aios-gui/aios-gui.c
     services/aios-modeld/cloud.conf
     shell/README.md
     shell/aios
@@ -28,7 +32,11 @@ required=(
     scripts/build.sh
     scripts/run-qemu.sh
     scripts/audit-selftest.sh
+    scripts/net-selftest.sh
+    scripts/mock-connectors.py
     scripts/fetch-model.sh
+    scripts/fetch-voice.sh
+    scripts/voice-gui-selftest.sh
     br2-external/external.desc
     br2-external/external.mk
     br2-external/Config.in
@@ -45,10 +53,17 @@ required=(
     br2-external/package/aios/aios.mk
     br2-external/package/aios-auditd/Config.in
     br2-external/package/aios-auditd/aios-auditd.mk
+    br2-external/package/aios-net/Config.in
+    br2-external/package/aios-net/aios-net.mk
     br2-external/package/aios-llama/aios-llama.mk
     br2-external/package/aios-llama/aios-llama.hash
     br2-external/package/aios-llama/0001-only-cli-and-server.patch
     br2-external/package/aios-modeld/aios-modeld.mk
+    br2-external/package/aios-whisper/aios-whisper.mk
+    br2-external/package/aios-whisper/aios-whisper.hash
+    br2-external/package/aios-whisper/0001-cli-only.patch
+    br2-external/package/aios-voiced/aios-voiced.mk
+    br2-external/package/aios-gui/aios-gui.mk
     .github/workflows/ci.yml
 )
 
@@ -76,8 +91,14 @@ for key in \
     'BR2_PACKAGE_AI_OS_INIT=y' \
     'BR2_PACKAGE_AIOS=y' \
     'BR2_PACKAGE_AIOS_AUDITD=y' \
+    'BR2_PACKAGE_AIOS_NET=y' \
+    'BR2_PACKAGE_LIBOPENSSL=y' \
     'BR2_PACKAGE_AIOS_LLAMA=y' \
     'BR2_PACKAGE_AIOS_MODELD=y' \
+    'BR2_PACKAGE_AIOS_WHISPER=y' \
+    'BR2_PACKAGE_AIOS_VOICED=y' \
+    'BR2_PACKAGE_AIOS_GUI=y' \
+    'BR2_PACKAGE_ESPEAK=y' \
     'BR2_TARGET_ROOTFS_EXT2_4=y'
 do
     if ! grep -q -F "$key" "$defconfig"; then
@@ -112,9 +133,12 @@ if ! grep -q 'linux-6.18.7.tar.xz' br2-external/board/qemu-aarch64/patches/linux
 fi
 
 while IFS= read -r -d '' file; do
-    if head -n 1 "$file" | grep -q '^#!'; then
-        bash -n "$file"
-    fi
+    line=$(head -n 1 "$file")
+    case "$line" in
+        '#!'*bash|'#!'*'/sh'|'#!/bin/sh'|'#!/usr/bin/sh')
+            bash -n "$file"
+            ;;
+    esac
 done < <(find scripts shell services br2-external -type f -print0)
 
 # The status CLI should run on the host as well as in the image.

@@ -83,7 +83,12 @@ status() {
     printf '%s\n' "  agent      ${agent_value}"
     printf '%s\n' "  scheduler  ${scheduler_value}"
     printf '%s\n' "  audit      ${audit_value}"
-    printf '%s\n' "  voice      not installed"
+    if [ -x /usr/bin/aios-voice ]; then
+        voice_value=installed
+    else
+        voice_value="not installed"
+    fi
+    printf '%s\n' "  voice      ${voice_value}"
 }
 
 need_audit() {
@@ -114,6 +119,10 @@ Usage:
   aios undo <id>               reverse a recorded action, when it has undo info
   aios model status            show whether the local model is loaded
   aios ask "<prompt>"          run a local prompt (logged as model.local)
+  aios talk [file.wav]         push-to-talk, or transcribe a wav, then ask or do
+  aios wake file.wav           same path, after the wake word
+  aios voice status            show the on-device voice service
+  aios gui [--once file.ppm]   draw the framebuffer shell
   aios cloud status            show whether a cloud API key is set
   aios cloud "<prompt>"        ask to use a cloud model (needs approval; errors if no key)
   aios help                    print this help
@@ -219,7 +228,64 @@ case "${1:-status}" in
             printf '%s\n' "aios: aios-model is not installed" >&2
             exit 1
         fi
-        aios-model ask "$1"
+        agent=/usr/lib/aios/aios-agent
+        if [ ! -x "$agent" ]; then
+            agent=$(dirname "$0")/aios-agent
+        fi
+        mem=""
+        if [ -x "$agent" ]; then
+            mem=$("$agent" context "$1")
+        fi
+        if [ -n "$mem" ]; then
+            printf '%s\n' "$mem"
+            flat=$(printf '%s Question: %s' "$mem" "$1" | tr '\n' ' ')
+            aios-model ask "$flat"
+        else
+            aios-model ask "$1"
+        fi
+        ;;
+    talk|wake)
+        cmd=$1
+        shift
+        if ! command -v aios-voice >/dev/null 2>&1; then
+            printf '%s\n' "aios: aios-voice is not installed" >&2
+            exit 1
+        fi
+        if [ "$cmd" = wake ] && [ -z "${1:-}" ]; then
+            usage >&2
+            exit 2
+        fi
+        if [ -n "${1:-}" ]; then
+            aios-voice "$cmd" "$1"
+        else
+            aios-voice talk
+        fi
+        ;;
+    voice)
+        if [ "${2:-}" != status ] && [ -n "${2:-}" ]; then
+            usage >&2
+            exit 2
+        fi
+        if ! command -v aios-voice >/dev/null 2>&1; then
+            printf '%s\n' "aios: aios-voice is not installed" >&2
+            exit 1
+        fi
+        aios-voice status
+        ;;
+    gui)
+        shift
+        if ! command -v aios-gui >/dev/null 2>&1; then
+            printf '%s\n' "aios: aios-gui is not installed" >&2
+            exit 1
+        fi
+        if [ "${1:-}" = --fb ]; then
+            aios-gui --fb "${2:-/dev/fb0}"
+        else
+            if [ "${1:-}" = --once ]; then
+                shift
+            fi
+            aios-gui --once "${1:-/tmp/aios-gui.ppm}"
+        fi
         ;;
     cloud)
         shift
@@ -232,7 +298,7 @@ case "${1:-status}" in
                 printf '%s\n' "cloud: disabled (api_key is unset in /etc/aios/cloud.conf)"
                 exit 1
             fi
-            printf '%s\n' "cloud: api_key is set, but the network client is not implemented"
+            printf '%s\n' "cloud: api_key is set, but cloud inference is disabled"
             exit 0
         fi
         if ! command -v aios-model >/dev/null 2>&1; then

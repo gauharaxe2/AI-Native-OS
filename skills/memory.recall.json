@@ -1,0 +1,1 @@
+{"name":"memory.recall","description":"Find memories by keyword","arguments":"query","action":"memory.recall","risk":"low","exec":"local"}

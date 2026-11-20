@@ -1,0 +1,1 @@
+{"name":"social","auth":"token","actions":"draft:net.social.draft:low:local,post:net.social.post:high:out"}

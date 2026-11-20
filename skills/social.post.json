@@ -1,0 +1,1 @@
+{"name":"social.post","description":"Post to social media after approval","arguments":"text","action":"net.social.post","risk":"high","exec":"audit"}

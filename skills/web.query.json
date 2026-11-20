@@ -1,0 +1,1 @@
+{"name":"web.query","description":"Search the web after approval","arguments":"query","action":"net.web.query","risk":"high","exec":"audit"}

@@ -212,5 +212,29 @@ aios audit list || fail "audit list failed"
 printf '%s\n' "--- audit verify ---"
 aios audit verify || fail "audit verify failed"
 printf '%s\n' "SMOKE_VERIFY_OK"
+
+printf '%s\n' "--- voice status ---"
+i=0
+while ! aios voice status >/tmp/smoke-voice.out 2>/dev/null; do
+    i=$((i + 1))
+    if [ "$i" -gt 20 ]; then
+        fail "voice service did not start"
+    fi
+    sleep 1
+done
+cat /tmp/smoke-voice.out
+grep 'voice: stt=' /tmp/smoke-voice.out >/dev/null || fail "voice status missing"
+printf '%s\n' "SMOKE_VOICE_OK"
+
+printf '%s\n' "--- gui frame ---"
+aios gui --once /tmp/smoke-gui.ppm >/tmp/smoke-gui.out || fail "gui failed"
+cat /tmp/smoke-gui.out
+grep "Built by Axe's Era Enterprises" /tmp/smoke-gui.out >/dev/null || fail "brand missing"
+grep 'panel: approval' /tmp/smoke-gui.out >/dev/null || fail "approval panel missing"
+grep 'panel: audit' /tmp/smoke-gui.out >/dev/null || fail "audit panel missing"
+grep 'panel: launcher' /tmp/smoke-gui.out >/dev/null || fail "launcher missing"
+test -s /tmp/smoke-gui.ppm || fail "gui frame missing"
+printf '%s\n' "SMOKE_GUI_OK"
+
 printf '%s\n' "SMOKE_OK"
 poweroff -f

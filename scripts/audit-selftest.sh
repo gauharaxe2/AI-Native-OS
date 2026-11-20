@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Host-side check of the audit daemon. No QEMU and no root required.
 set -euo pipefail
+trap 'echo "audit-selftest: failed: ${BASH_COMMAND} (line ${BASH_LINENO[0]})" >&2' ERR
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
@@ -12,6 +13,10 @@ gcc -std=c11 -Wall -Wextra -Werror -Wno-format-truncation -O2 \
     "$ROOT/services/aios-auditd/sha256.c" \
     "$ROOT/services/aios-auditd/aios-auditd.c"
 ln -s aios-auditd "$work/aios-audit"
+gcc -std=c11 -Wall -Wextra -Werror -O2 \
+    -o "$work/aios-net" \
+    "$ROOT/services/aios-net/aios-net.c" \
+    -lssl -lcrypto
 
 file="/tmp/aios-selftest-$$.txt"
 file2="/tmp/aios-selftest-$$-b.txt"
@@ -22,6 +27,31 @@ export AIOS_AUDIT_LOG="$work/audit.log"
 export AIOS_AUDIT_SOCK="$work/audit.sock"
 export AIOS_AUDIT_POLICY="$ROOT/services/aios-auditd/policy.conf"
 export AIOS_AUDIT_BACKUP="$work/backups"
+export AIOS_MEMORY_FILE="$work/memories.jsonl"
+export AIOS_MEMORY_CONF="$work/memory.conf"
+export AIOS_SECRETS_DIR="$work/secrets"
+export AIOS_DRAFTS_DIR="$work/drafts"
+export AIOS_NET_BIN="$work/aios-net"
+export AIOS_NET_CONF="$work/net.conf"
+printf 'timeout_ms=3000\nweb.url=\nemail.smtp_host=\n' > "$work/net.conf"
+printf '%s\n' 'enabled=1' > "$work/memory.conf"
+
+start_mock() {
+    local mode=$1
+    local ready=$2
+    shift 2
+    python3 "$ROOT/scripts/mock-connectors.py" "$mode" --ready "$ready" "$@" &
+    mocks+=("$!")
+    local _
+    for _ in $(seq 1 50); do
+        if [[ -s "$ready" ]]; then
+            return 0
+        fi
+        sleep 0.05
+    done
+    echo "audit-selftest: mock $mode did not listen" >&2
+    exit 1
+}
 
 "$work/aios-auditd" &
 pid=$!

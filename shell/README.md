@@ -9,4 +9,4 @@ The shell is a BusyBox login shell on the serial console, plus the `aios` comman
 | `profile.d.sh` | `/etc/profile.d/aios.sh` | Prompt and one-line hint for login shells |
 | `smoke.sh` | `/usr/share/aios/smoke.sh` | In-guest check used by `scripts/run-qemu.sh --smoke` |
 
-`aios` talks to `aios-auditd` through `/usr/bin/aios-audit`. Voice comes later. This phase has no model and no microphone path.
+`aios` talks to `aios-auditd` through `/usr/bin/aios-audit`. `aios talk`, `aios wake`, and `aios voice status` talk to `aios-voiced`. `aios gui` draws the framebuffer shell.

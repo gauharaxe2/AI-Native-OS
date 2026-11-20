@@ -1,0 +1,7 @@
+config BR2_PACKAGE_AIOS_GUI
+	bool "aios-gui"
+	help
+	  Framebuffer shell. Draws the agent chat, approval dialog, audit
+	  log, and a launcher. Branded for Axe's Era Enterprises.
+
+	  Source: services/aios-gui/

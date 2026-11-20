@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -29,6 +30,12 @@ static char g_log_path[256] = "/var/lib/aios/audit.log";
 static char g_sock_path[108] = "/run/aios/audit.sock";
 static char g_policy_path[256] = "/etc/aios/policy.conf";
 static char g_backup_dir[256] = "/var/lib/aios/backups";
+static char g_memory_path[256] = "/var/lib/aios/memory/memories.jsonl";
+static char g_memory_conf[256] = "/etc/aios/memory.conf";
+static char g_secrets_dir[256] = "/var/lib/aios/secrets";
+static char g_drafts_dir[256] = "/var/lib/aios/drafts";
+static char g_net_bin[256] = "/usr/bin/aios-net";
+static char g_net_conf[256] = "/etc/aios/net.conf";
 static char g_prev[65];
 static unsigned g_next_id = 1;
 
@@ -744,12 +751,109 @@ static int execute_action(unsigned id, const char *action, const char *target,
 		return 0;
 	}
 
+	if (strncmp(action, "net.", 4) == 0) {
+		const char *conn = NULL;
+		int draft = 0;
+		char secret[512];
+		struct stat sst;
+
+		if (strncmp(action, "net.email.", 10) == 0)
+			conn = "email";
+		else if (strncmp(action, "net.web.", 8) == 0)
+			conn = "web";
+		else if (strncmp(action, "net.social.", 11) == 0)
+			conn = "social";
+		draft = strcmp(action, "net.email.draft") == 0 ||
+			strcmp(action, "net.social.draft") == 0;
+		if (mkdir_p(g_secrets_dir) != 0 || chmod(g_secrets_dir, 0700) != 0) {
+			snprintf(result, result_len, "error secrets dir");
+			return -1;
+		}
+		if (draft) {
+			char path[180];
+			int fd;
+			int n;
+			char body[200];
+
+			if (mkdir_p(g_drafts_dir) != 0) {
+				snprintf(result, result_len, "error drafts dir");
+				return -1;
+			}
+			snprintf(path, sizeof path, "%s/%u.txt", g_drafts_dir, id);
+			if (!path_ok(path)) {
+				snprintf(result, result_len, "rejected bad path");
+				return -1;
+			}
+			fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+			if (fd < 0) {
+				snprintf(result, result_len, "error draft failed");
+				return -1;
+			}
+			n = snprintf(body, sizeof body, "%s\n", target);
+			if (n < 0 || write(fd, body, (size_t)n) != n || fsync(fd) != 0) {
+				close(fd);
+				snprintf(result, result_len, "error draft failed");
+				return -1;
+			}
+			close(fd);
+			snprintf(result, result_len, "drafted %s", path);
+			snprintf(undo, undo_len, "delete:%s", path);
+			return 0;
+		}
+		if (conn == NULL) {
+			snprintf(result, result_len, "not configured");
+			return -1;
+		}
+		snprintf(secret, sizeof secret, "%s/%s", g_secrets_dir, conn);
+		if (stat(secret, &sst) != 0 || !S_ISREG(sst.st_mode) || sst.st_size <= 0) {
+			snprintf(result, result_len, "not configured");
+			return -1;
+		}
+		/* Credentials stay in the secrets file. They are never copied here. */
+		{
+			const char *verb = net_verb(action);
+			char line[512];
+			if (verb == NULL) {
+				snprintf(result, result_len, "not configured");
+				return -1;
+			}
+			if (run_net_client(verb, secret, target, line, sizeof line) != 0) {
+				if (line[0] == '\0')
+					snprintf(result, result_len, "error network");
+				else
+					snprintf(result, result_len, "%s", line);
+				return -1;
+			}
+			snprintf(result, result_len, "%s", line);
+			snprintf(undo, undo_len, "irreversible");
+			return 0;
+		}
+	}
+
 	snprintf(result, result_len, "unknown action");
 	return -1;
 }
 
 static int apply_undo(const char *undo, char *result, size_t result_len)
 {
+	if (strncmp(undo, "memdrop:", 8) == 0) {
+		int mem_id = atoi(undo + 8);
+		if (memory_set_flag(mem_id, 1) != 0) {
+			snprintf(result, result_len, "error undo memory failed");
+			return -1;
+		}
+		snprintf(result, result_len, "forgot id=%d", mem_id);
+		return 0;
+	}
+	if (strncmp(undo, "memkeep:", 8) == 0) {
+		int mem_id = atoi(undo + 8);
+		if (memory_set_flag(mem_id, 0) != 0) {
+			snprintf(result, result_len, "error undo memory failed");
+			return -1;
+		}
+		snprintf(result, result_len, "remembered id=%d", mem_id);
+		return 0;
+	}
 	if (strncmp(undo, "delete:", 7) == 0) {
 		const char *path = undo + 7;
 		if (!path_ok(path) || unlink(path) != 0) {
@@ -821,9 +925,9 @@ struct policy {
 	char risk[8][16];
 	char risk_decision[8][16];
 	int nrisk;
-	char action[32][64];
-	char action_risk[32][16];
-	char action_decision[32][16];
+	char action[64][64];
+	char action_risk[64][16];
+	char action_decision[64][16];
 	int naction;
 };
 
@@ -851,7 +955,7 @@ static int load_policy(struct policy *pol, char *err, size_t errlen)
 			snprintf(pol->risk[pol->nrisk], 16, "%s", a);
 			snprintf(pol->risk_decision[pol->nrisk], 16, "%s", b);
 			pol->nrisk++;
-		} else if (strcmp(kind, "action") == 0 && pol->naction < 32) {
+		} else if (strcmp(kind, "action") == 0 && pol->naction < 64) {
 			snprintf(pol->action[pol->naction], 64, "%s", a);
 			snprintf(pol->action_risk[pol->naction], 16, "%s", b);
 			if (n >= 4)
@@ -1749,6 +1853,12 @@ int main(int argc, char **argv)
 	copy_env(g_sock_path, sizeof g_sock_path, "AIOS_AUDIT_SOCK", "/run/aios/audit.sock");
 	copy_env(g_policy_path, sizeof g_policy_path, "AIOS_AUDIT_POLICY", "/etc/aios/policy.conf");
 	copy_env(g_backup_dir, sizeof g_backup_dir, "AIOS_AUDIT_BACKUP", "/var/lib/aios/backups");
+	copy_env(g_memory_path, sizeof g_memory_path, "AIOS_MEMORY_FILE", "/var/lib/aios/memory/memories.jsonl");
+	copy_env(g_memory_conf, sizeof g_memory_conf, "AIOS_MEMORY_CONF", "/etc/aios/memory.conf");
+	copy_env(g_secrets_dir, sizeof g_secrets_dir, "AIOS_SECRETS_DIR", "/var/lib/aios/secrets");
+	copy_env(g_drafts_dir, sizeof g_drafts_dir, "AIOS_DRAFTS_DIR", "/var/lib/aios/drafts");
+	copy_env(g_net_bin, sizeof g_net_bin, "AIOS_NET_BIN", "/usr/bin/aios-net");
+	copy_env(g_net_conf, sizeof g_net_conf, "AIOS_NET_CONF", "/etc/aios/net.conf");
 
 	if (strcmp(base_name(argv[0]), "aios-auditd") == 0 && argc == 1)
 		return daemon_main();
