@@ -207,67 +207,6 @@ if [ -e /root/demo.txt ]; then
 fi
 printf '%s\n' "SMOKE_DELETE_ASK_OK"
 
-printf '%s\n' "--- memory remember ---"
-aios do "remember the capital of France is Paris" > /tmp/smoke-remember.out || fail "remember failed"
-cat /tmp/smoke-remember.out
-grep 'path: fallback' /tmp/smoke-remember.out >/dev/null || fail "remember was not a fallback"
-grep 'remembered id=' /tmp/smoke-remember.out >/dev/null || fail "memory was not stored"
-grep 'Paris' /var/lib/aios/memory/memories.jsonl >/dev/null || fail "memory file missing the fact"
-printf '%s\n' "SMOKE_MEMORY_OK"
-
-printf '%s\n' "--- memory recall ---"
-aios do "recall capital of France" > /tmp/smoke-recall.out || fail "recall failed"
-cat /tmp/smoke-recall.out
-grep 'the capital of France is Paris' /tmp/smoke-recall.out >/dev/null || fail "recall missed the fact"
-printf '%s\n' "SMOKE_RECALL_OK"
-
-printf '%s\n' "--- ask uses memory ---"
-aios ask "What is the capital of France?" > /tmp/smoke-ask-memory.out || fail "memory ask failed"
-cat /tmp/smoke-ask-memory.out
-grep 'Memory: the capital of France is Paris' /tmp/smoke-ask-memory.out >/dev/null || fail "ask did not receive the memory"
-printf '%s\n' "SMOKE_ASK_MEMORY_OK"
-
-printf '%s\n' "--- file search ---"
-printf '%s\n' zephyrstone > /root/phase5-find.txt
-aios do "search files for zephyrstone" > /tmp/smoke-search.out || fail "search failed"
-cat /tmp/smoke-search.out
-grep '/root/phase5-find.txt' /tmp/smoke-search.out >/dev/null || fail "search missed the file"
-printf '%s\n' "SMOKE_SEARCH_OK"
-
-printf '%s\n' "--- connectors ---"
-aios connectors > /tmp/smoke-connectors.out || fail "connectors failed"
-cat /tmp/smoke-connectors.out
-grep 'email  auth=password  status=not configured' /tmp/smoke-connectors.out >/dev/null || fail "email connector missing"
-printf '%s\n' "SMOKE_CONNECTORS_OK"
-
-printf '%s\n' "--- email draft ---"
-aios do "draft an email to ada about hello" > /tmp/smoke-draft.out || fail "draft failed"
-cat /tmp/smoke-draft.out
-grep 'drafted /var/lib/aios/drafts/' /tmp/smoke-draft.out >/dev/null || fail "draft was not saved"
-grep 'hello' /var/lib/aios/drafts/*.txt >/dev/null || fail "draft body missing"
-printf '%s\n' "SMOKE_DRAFT_OK"
-
-printf '%s\n' "--- email send asks, then is not configured ---"
-aios do "send an email to ada about hello" > /tmp/smoke-send.out &
-child=$!
-i=0
-while ! grep '^pending id=' /tmp/smoke-send.out >/dev/null 2>&1; do
-    i=$((i + 1))
-    if [ "$i" -gt 120 ]; then
-        cat /tmp/smoke-send.out
-        fail "send did not become pending"
-    fi
-    sleep 1
-done
-pending=$(grep '^pending id=' /tmp/smoke-send.out | head -n 1)
-pending=${pending#pending id=}
-pending=${pending%% *}
-aios approve "$pending" || fail "send approve failed"
-wait "$child" || fail "send client failed"
-cat /tmp/smoke-send.out
-grep 'not configured' /tmp/smoke-send.out >/dev/null || fail "send was not refused as not configured"
-printf '%s\n' "SMOKE_SEND_NOT_CONFIGURED"
-
 printf '%s\n' "--- audit list ---"
 aios audit list || fail "audit list failed"
 printf '%s\n' "--- audit verify ---"

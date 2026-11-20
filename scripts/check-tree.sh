@@ -145,25 +145,12 @@ done < <(find scripts shell services br2-external -type f -print0)
 status_out=$(sh shell/aios status)
 printf '%s\n' "$status_out" | grep -q 'AI Native OS'
 printf '%s\n' "$status_out" | grep -q 'not installed'
-sh shell/aios version | grep -q '0.6.0-phase6'
+sh shell/aios version | grep -q '0.4.0-phase4'
 # CI does not download the GGUF. The local QEMU smoke runs the real ask.
 grep -q 'SMOKE_ASK_OK' shell/smoke.sh
 grep -q 'SMOKE_NOTE_OK' shell/smoke.sh
 grep -q 'SMOKE_SORT_UNDO_OK' shell/smoke.sh
 grep -q 'SMOKE_DELETE_ASK_OK' shell/smoke.sh
-grep -q 'SMOKE_MEMORY_OK' shell/smoke.sh
-grep -q 'SMOKE_ASK_MEMORY_OK' shell/smoke.sh
-grep -q 'SMOKE_SEARCH_OK' shell/smoke.sh
-grep -q 'SMOKE_DRAFT_OK' shell/smoke.sh
-grep -q 'SMOKE_SEND_NOT_CONFIGURED' shell/smoke.sh
-grep -q 'SMOKE_VOICE_OK' shell/smoke.sh
-grep -q 'SMOKE_GUI_OK' shell/smoke.sh
-test -f shell/smoke.wav
-scripts/voice-gui-selftest.sh
-test -f connectors/email.json
-grep -q 'proxy' services/aios-net/aios-net.c
-scripts/net-selftest.sh
-test -f skills/memory.remember.json
 test -f skills/note.add.json
 test -f skills/file.sort.json
 test -f skills/file.delete.json

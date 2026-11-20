@@ -21,18 +21,11 @@ define AIOS_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/etc/profile.d/aios.sh
 	$(INSTALL) -D -m 0755 $(AIOS_REPO)/shell/smoke.sh \
 		$(TARGET_DIR)/usr/share/aios/smoke.sh
-	$(INSTALL) -D -m 0644 $(AIOS_REPO)/shell/smoke.wav \
-		$(TARGET_DIR)/usr/share/aios/smoke.wav
 	$(INSTALL) -D -m 0755 $(AIOS_REPO)/shell/aios-agent \
 		$(TARGET_DIR)/usr/lib/aios/aios-agent
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/lib/aios/skills
 	$(INSTALL) -m 0644 $(wildcard $(AIOS_REPO)/skills/*.json) \
 		$(TARGET_DIR)/usr/lib/aios/skills/
-	$(INSTALL) -D -m 0644 $(AIOS_REPO)/shell/memory.conf \
-		$(TARGET_DIR)/etc/aios/memory.conf
-	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/lib/aios/connectors
-	$(INSTALL) -m 0644 $(wildcard $(AIOS_REPO)/connectors/*.json) \
-		$(TARGET_DIR)/usr/lib/aios/connectors/
 endef
 
 $(eval $(generic-package))

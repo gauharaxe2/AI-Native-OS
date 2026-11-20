@@ -4,6 +4,5 @@
   init:   ai-os-init
   status: aios status
   ask:    aios ask "..."
-  talk:   aios talk
   halt:   poweroff -f
 ========================================
