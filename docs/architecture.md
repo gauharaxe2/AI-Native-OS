@@ -120,6 +120,7 @@ The development image logs in as root with no password on the serial console. It
 | `ai-os-init` | `services/ai-os-init/ai-os-init` as `/sbin/ai-os-init` and `/sbin/init` |
 | `aios` | `shell/aios` as `/usr/bin/aios`, the banner, the profile snippet, and the smoke script |
 | `aios-auditd` | `services/aios-auditd/` as `/usr/sbin/aios-auditd` and `/etc/aios/policy.conf` |
+| `aios-net` | `services/aios-net/` as `/usr/bin/aios-net` and `/etc/aios/net.conf` |
 | `aios-voiced` | `services/aios-voiced/` as `/usr/sbin/aios-voiced` |
 | `aios-gui` | `services/aios-gui/` as `/usr/bin/aios-gui` |
 | `aios-whisper` | whisper.cpp `whisper-cli`, weights fetched separately |

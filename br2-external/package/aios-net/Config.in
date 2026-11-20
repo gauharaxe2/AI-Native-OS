@@ -1,0 +1,9 @@
+config BR2_PACKAGE_AIOS_NET
+	bool "aios-net"
+	select BR2_PACKAGE_OPENSSL
+	help
+	  SMTP, IMAP, and HTTPS client for email, web search, and social
+	  connectors. aios-auditd runs it only after a request is allowed.
+	  Empty endpoints stay "not configured".
+
+	  Source: services/aios-net/

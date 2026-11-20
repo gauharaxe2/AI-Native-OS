@@ -315,7 +315,7 @@ case "${1:-status}" in
                 printf '%s\n' "cloud: disabled (api_key is unset in /etc/aios/cloud.conf)"
                 exit 1
             fi
-            printf '%s\n' "cloud: api_key is set, but the network client is not implemented"
+            printf '%s\n' "cloud: api_key is set, but cloud inference is disabled"
             exit 0
         fi
         if ! command -v aios-model >/dev/null 2>&1; then
