@@ -41,6 +41,16 @@ required=(
     br2-external/external.mk
     br2-external/Config.in
     br2-external/configs/aios_qemu_aarch64_defconfig
+    br2-external/configs/aios_rpi5_defconfig
+    br2-external/configs/aios_pc_x86_64_defconfig
+    br2-external/board/rpi5/config.txt
+    br2-external/board/rpi5/cmdline.txt
+    br2-external/board/rpi5/linux.fragment
+    br2-external/board/rpi5/readme.txt
+    br2-external/board/rpi5/patches/linux/linux.hash
+    br2-external/board/pc/linux.config
+    br2-external/board/pc/readme.txt
+    br2-external/board/pc/patches/linux/linux.hash
     br2-external/board/qemu-aarch64/linux.config
     br2-external/board/qemu-aarch64/busybox.fragment
     br2-external/board/qemu-aarch64/cmdline.txt
@@ -106,6 +116,70 @@ do
         exit 1
     fi
 done
+
+# Pi 5 and the x86-64 PC reuse the QEMU userspace. No image is built here.
+userspace=(
+    'BR2_INIT_NONE=y'
+    'BR2_PACKAGE_AI_OS_INIT=y'
+    'BR2_PACKAGE_AIOS=y'
+    'BR2_PACKAGE_AIOS_AUDITD=y'
+    'BR2_PACKAGE_AIOS_NET=y'
+    'BR2_PACKAGE_AIOS_LLAMA=y'
+    'BR2_PACKAGE_AIOS_MODELD=y'
+    'BR2_PACKAGE_AIOS_WHISPER=y'
+    'BR2_PACKAGE_AIOS_VOICED=y'
+    'BR2_PACKAGE_AIOS_GUI=y'
+    'BR2_PACKAGE_ESPEAK=y'
+)
+for board in \
+    br2-external/configs/aios_rpi5_defconfig \
+    br2-external/configs/aios_pc_x86_64_defconfig
+do
+    for key in "${userspace[@]}"; do
+        if ! grep -q -F "$key" "$board"; then
+            printf 'check-tree: %s missing %s\n' "$board" "$key" >&2
+            exit 1
+        fi
+    done
+done
+rpi=br2-external/configs/aios_rpi5_defconfig
+for key in \
+    'BR2_cortex_a76=y' \
+    'BR2_LINUX_KERNEL_DEFCONFIG="bcm2712"' \
+    'BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2712-rpi-5-b broadcom/bcm2712d0-rpi-5-b"' \
+    'BR2_PACKAGE_RPI_FIRMWARE=y' \
+    'board/rpi5/config.txt' \
+    'board/rpi5/cmdline.txt' \
+    'board/rpi5/linux.fragment'
+do
+    if ! grep -q -F "$key" "$rpi"; then
+        printf 'check-tree: rpi5 defconfig missing %s\n' "$key" >&2
+        exit 1
+    fi
+done
+pc=br2-external/configs/aios_pc_x86_64_defconfig
+for key in \
+    'BR2_x86_64=y' \
+    'BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.18.7"' \
+    'board/pc/linux.config' \
+    'BR2_TARGET_GRUB2_I386_PC=y' \
+    'BR2_TARGET_GRUB2_X86_64_EFI=y'
+do
+    if ! grep -q -F "$key" "$pc"; then
+        printf 'check-tree: pc defconfig missing %s\n' "$key" >&2
+        exit 1
+    fi
+done
+for key in CONFIG_E1000=y CONFIG_VIRTIO_NET=y CONFIG_SATA_AHCI=y CONFIG_FB_EFI=y CONFIG_FB_VESA=y; do
+    if ! grep -q -F "$key" br2-external/board/pc/linux.config; then
+        printf 'check-tree: pc kernel config missing %s\n' "$key" >&2
+        exit 1
+    fi
+done
+if ! grep -q 'bcm2712-rpi-5-b' br2-external/board/rpi5/readme.txt; then
+    printf 'check-tree: rpi5 readme does not name the device tree\n' >&2
+    exit 1
+fi
 
 if [[ -e LICENSE || -e LICENSE.md || -e COPYING || -e COPYING.md ]]; then
     printf 'check-tree: a license file is present, but the license is still a TODO\n' >&2
