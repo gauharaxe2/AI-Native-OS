@@ -27,7 +27,16 @@ On Windows, decompress either file with 7-Zip (https://www.7-zip.org/).
 Right-click the `.xz` file and choose **7-Zip → Extract Here**. You
 should end up with `AI-Native-OS.ova` or `AI-Native-OS.vdi`.
 
-The release page lists the SHA256 of each compressed file. In PowerShell:
+The release assets are the compressed files. Sizes and SHA256:
+
+| File | Size | SHA256 |
+| --- | --- | --- |
+| `AI-Native-OS.vdi.xz` | 104,011,384 bytes | `fd1c009561b4c6f9d6b78e3f5745157dafe66b23830fdd02df50d8ed6709765a` |
+| `AI-Native-OS.ova.xz` | 111,995,124 bytes | `e14c72a44aff5fa54a1de2bc5609a019b69cbf6377fca011e67b59ea344825a1` |
+
+The uncompressed disk is 157,291,520 bytes (`AI-Native-OS.vdi`, SHA256 `b8cacd85a7520a2b3fcde4874087a003f8b75ca685706c2783e9a422536befc3`). The uncompressed appliance is 117,934,080 bytes (`AI-Native-OS.ova`, SHA256 `23b70f3b17b1c7906a30e4e647c6b496c82329fec89ae45199463cc9d887ccd0`).
+
+In PowerShell:
 
 ```powershell
 Get-FileHash .\AI-Native-OS.ova.xz -Algorithm SHA256
@@ -106,3 +115,18 @@ Email, web, and social connectors are in the image, and they stay
 "not configured" until you add endpoint files yourself. Do not put
 tokens into the audit log. `model.cloud` is an audit stub and does not
 open a network connection.
+
+`aios status` prints version `0.4.0-phase4`. `/etc/os-release` on this
+disk says `0.7.0-phase7`. The shell version string was left unchanged
+because the tree check still requires the older text.
+
+The speech-to-text weights are not in this disk, so `aios voice status`
+reports `stt=missing`. Speech out uses espeak. `aios ask` uses the
+on-device GGUF and does not need the speech weights.
+
+The framebuffer was boot-tested on QEMU's standard VGA, where
+`/dev/fb0` appears and `aios-gui` draws the brand line. The kernel also
+includes the VirtualBox VMSVGA driver. QEMU's VMware VGA device is not
+a complete VMSVGA, so that driver was not proven on QEMU. If the
+VirtualBox window stays on the text console, the shell is still the
+login, and `aios gui --once /tmp/aios.ppm` still writes a frame.
