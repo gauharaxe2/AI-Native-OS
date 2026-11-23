@@ -3,7 +3,7 @@
 # aios — status, audit, and local model CLI for AI Native OS.
 # POSIX sh for BusyBox ash.
 
-VERSION=0.4.0-phase4
+VERSION=0.7.0-phase7
 
 status() {
     hostname_value=$(hostname 2>/dev/null || printf '%s' unknown)

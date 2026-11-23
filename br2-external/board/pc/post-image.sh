@@ -48,3 +48,5 @@ support/scripts/genimage.sh -c "$BINARIES_DIR/genimage-efi.cfg"
 mv "$BINARIES_DIR/disk.img" "$BINARIES_DIR/disk-efi.img"
 
 echo "pc post-image: disk-bios.img and disk-efi.img are in $BINARIES_DIR"
+repo=$(cd "$BOARD/../../.." && pwd)
+"$repo/scripts/pack-iso.sh"

@@ -33,6 +33,7 @@ required=(
     scripts/run-qemu.sh
     scripts/run-pc.sh
     scripts/pack-vbox.sh
+    scripts/pack-iso.sh
     scripts/audit-selftest.sh
     scripts/net-selftest.sh
     scripts/mock-connectors.py
@@ -58,6 +59,7 @@ required=(
     br2-external/board/pc/genimage-efi.cfg
     br2-external/board/pc/post-build.sh
     br2-external/board/pc/post-image.sh
+    br2-external/board/pc/grub-iso.cfg
     br2-external/board/pc/patches/linux/linux.hash
     br2-external/board/qemu-aarch64/linux.config
     br2-external/board/qemu-aarch64/busybox.fragment
@@ -173,14 +175,15 @@ for key in \
     'BR2_TARGET_GRUB2_I386_PC=y' \
     'BR2_TARGET_GRUB2_X86_64_EFI=y' \
     'board/pc/post-image.sh' \
-    'BR2_LINUX_KERNEL_INSTALL_TARGET=y'
+    'BR2_LINUX_KERNEL_INSTALL_TARGET=y' \
+    'BR2_TARGET_ROOTFS_CPIO_GZIP=y'
 do
     if ! grep -q -F "$key" "$pc"; then
         printf 'check-tree: pc defconfig missing %s\n' "$key" >&2
         exit 1
     fi
 done
-for key in CONFIG_E1000=y CONFIG_VIRTIO_NET=y CONFIG_SATA_AHCI=y CONFIG_FB_EFI=y CONFIG_FB_VESA=y; do
+for key in CONFIG_E1000=y CONFIG_VIRTIO_NET=y CONFIG_SATA_AHCI=y CONFIG_FB_EFI=y CONFIG_FB_VESA=y CONFIG_BLK_DEV_INITRD=y; do
     if ! grep -q -F "$key" br2-external/board/pc/linux.config; then
         printf 'check-tree: pc kernel config missing %s\n' "$key" >&2
         exit 1
@@ -229,7 +232,7 @@ done < <(find scripts shell services br2-external -type f -print0)
 status_out=$(sh shell/aios status)
 printf '%s\n' "$status_out" | grep -q 'AI Native OS'
 printf '%s\n' "$status_out" | grep -q 'not installed'
-sh shell/aios version | grep -q '0.4.0-phase4'
+sh shell/aios version | grep -q '0.7.0-phase7'
 # CI does not download the GGUF. The local QEMU smoke runs the real ask.
 grep -q 'SMOKE_ASK_OK' shell/smoke.sh
 grep -q 'SMOKE_NOTE_OK' shell/smoke.sh

@@ -2,6 +2,8 @@
 # Boot the x86-64 PC disk on QEMU.
 #   scripts/run-pc.sh --bios --smoke
 #   scripts/run-pc.sh --efi --smoke
+#   scripts/run-pc.sh --iso --bios --smoke
+#   scripts/run-pc.sh --iso --efi --smoke
 #   scripts/run-pc.sh --efi --fb
 set -euo pipefail
 
@@ -12,15 +14,17 @@ MEMORY=${MEMORY:-4096}
 SMP=${SMP:-2}
 SMOKE_TIMEOUT=${SMOKE_TIMEOUT:-1200}
 MODE=bios
+MEDIA=disk
 ACTION=smoke
 SMOKE_LOG=""
 
 usage() {
     cat <<'EOF'
-Usage: scripts/run-pc.sh [--bios|--efi] [--smoke|--fb]
+Usage: scripts/run-pc.sh [--bios|--efi] [--iso] [--smoke|--fb]
 
 --bios boots output/images/disk-bios.img with legacy SeaBIOS.
 --efi  boots output/images/disk-efi.img with OVMF.
+--iso  boots output/images/AI-Native-OS.iso from the CD drive, with no disk.
 --smoke runs /usr/share/aios/smoke.sh and expects SMOKE_OK.
 --fb    checks that /dev/fb0 exists and aios-gui wrote its brand line.
 EOF
@@ -30,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --bios) MODE=bios; shift ;;
         --efi) MODE=efi; shift ;;
+        --iso) MEDIA=iso; shift ;;
         --smoke) ACTION=smoke; shift ;;
         --fb) ACTION=fb; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -46,7 +51,10 @@ if ! command -v "$QEMU" >/dev/null 2>&1; then
     exit 1
 fi
 
-if [[ "$MODE" == "bios" ]]; then
+if [[ "$MEDIA" == "iso" ]]; then
+    DISK="$IMAGES/AI-Native-OS.iso"
+    SMOKE_LOG=${SMOKE_LOG:-"$ROOT/output/boot-iso-${MODE}-${ACTION}.log"}
+elif [[ "$MODE" == "bios" ]]; then
     DISK="$IMAGES/disk-bios.img"
     SMOKE_LOG=${SMOKE_LOG:-"$ROOT/output/boot-bios-${ACTION}.log"}
 else
@@ -69,10 +77,19 @@ QEMU_ARGS=(
     -serial mon:stdio
     -netdev user,id=net0
     -device e1000,netdev=net0
-    -device ich9-ahci,id=ahci
-    -drive "file=${DISK},if=none,format=raw,id=hd"
-    -device ide-hd,drive=hd,bus=ahci.0
 )
+if [[ "$MEDIA" == "iso" ]]; then
+    QEMU_ARGS+=(
+        -boot d
+        -cdrom "$DISK"
+    )
+else
+    QEMU_ARGS+=(
+        -device ich9-ahci,id=ahci
+        -drive "file=${DISK},if=none,format=raw,id=hd"
+        -device ide-hd,drive=hd,bus=ahci.0
+    )
+fi
 
 if [[ "$MODE" == "efi" ]]; then
     code=""

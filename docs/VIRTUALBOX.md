@@ -7,6 +7,23 @@ root filesystem. It does not call a cloud model.
 The release is a pre-release. Download it from the GitHub release tagged
 `v0.7.0-test`.
 
+## Boot the live ISO
+
+`AI-Native-OS.iso` is a bootable disc. It starts from the CD into RAM.
+No hard disk is required. The on-device model is inside the disc.
+
+1. Install Oracle VirtualBox 7.x from https://www.virtualbox.org/.
+2. Download `AI-Native-OS.iso`. It is not compressed.
+3. In VirtualBox choose **Machine → New**.
+4. Name: `AI Native OS`.
+5. Type: **Linux**. Version: **Other Linux (64-bit)**.
+6. Memory: **4096 MB**. Processors: **2**.
+7. Do not create a hard disk. If the wizard requires a disk choice, select **Do Not Add a Virtual Hard Disk** and continue.
+8. Open **Settings → Storage**. On the IDE controller, choose the empty optical drive, then the disc icon, and select `AI-Native-OS.iso`.
+9. Click **OK**, then **Start**.
+
+The GRUB menu stays up for one second. Then the kernel and a root shell appear. There is no password.
+
 ## What you downloaded
 
 `AI-Native-OS.ova.xz` is a VirtualBox appliance. Import it with
@@ -27,18 +44,20 @@ On Windows, decompress either file with 7-Zip (https://www.7-zip.org/).
 Right-click the `.xz` file and choose **7-Zip → Extract Here**. You
 should end up with `AI-Native-OS.ova` or `AI-Native-OS.vdi`.
 
-The release assets are the compressed files. Sizes and SHA256:
+Sizes and SHA256:
 
 | File | Size | SHA256 |
 | --- | --- | --- |
-| `AI-Native-OS.vdi.xz` | 104,011,384 bytes | `fd1c009561b4c6f9d6b78e3f5745157dafe66b23830fdd02df50d8ed6709765a` |
-| `AI-Native-OS.ova.xz` | 111,995,124 bytes | `e14c72a44aff5fa54a1de2bc5609a019b69cbf6377fca011e67b59ea344825a1` |
+| `AI-Native-OS.iso` | 126,119,936 bytes | `a6459897019ec26dab9fbdaf1cfab2798091525589ff0594fcf87a44901ecda4` |
+| `AI-Native-OS.vdi.xz` | 104,129,348 bytes | `b6540eaba064be3aefa58a5137b084b9a7e83bb2e8957dc87cb750fbce4ea22d` |
+| `AI-Native-OS.ova.xz` | 112,061,060 bytes | `d8a10c191a7287c625ebc707415069cdacfe06a38b3450150bfbc3590c52abe8` |
 
-The uncompressed disk is 157,291,520 bytes (`AI-Native-OS.vdi`, SHA256 `b8cacd85a7520a2b3fcde4874087a003f8b75ca685706c2783e9a422536befc3`). The uncompressed appliance is 117,934,080 bytes (`AI-Native-OS.ova`, SHA256 `23b70f3b17b1c7906a30e4e647c6b496c82329fec89ae45199463cc9d887ccd0`).
+The ISO is not compressed. The uncompressed disk is 153,097,216 bytes (`AI-Native-OS.vdi`, SHA256 `56841b24f50e2dda4fe2d303ac0b568c342053338183640acf368e7698bfea9a`). The uncompressed appliance is 117,964,800 bytes (`AI-Native-OS.ova`, SHA256 `90e88f45e353606f1779b66dd15d7bfc133557a7cb359fbc9e24eae1ef604e2f`).
 
 In PowerShell:
 
 ```powershell
+Get-FileHash .\AI-Native-OS.iso -Algorithm SHA256
 Get-FileHash .\AI-Native-OS.ova.xz -Algorithm SHA256
 Get-FileHash .\AI-Native-OS.vdi.xz -Algorithm SHA256
 ```
@@ -116,9 +135,7 @@ Email, web, and social connectors are in the image, and they stay
 tokens into the audit log. `model.cloud` is an audit stub and does not
 open a network connection.
 
-`aios status` prints version `0.4.0-phase4`. `/etc/os-release` on this
-disk says `0.7.0-phase7`. The shell version string was left unchanged
-because the tree check still requires the older text.
+`aios status` prints version `0.7.0-phase7`.
 
 The speech-to-text weights are not in this disk, so `aios voice status`
 reports `stt=missing`. Speech out uses espeak. `aios ask` uses the
