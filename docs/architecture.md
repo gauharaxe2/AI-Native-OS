@@ -107,7 +107,7 @@ Boot path:
 2. Linux mounts the ext4 image as `/` (`root=/dev/vda`, `console=ttyAMA0`).
 3. The kernel execs `/sbin/init`, which is `ai-os-init`.
 4. `ai-os-init` mounts proc, sysfs, devtmpfs, `/dev/pts`, `/run`, and `/tmp`, remounts `/` read-write, prints `shell/banner.txt`, and respawns `/bin/sh -l` on the console.
-5. `ai-os-init` starts `aios-auditd`, then a login shell. `aios status` reports the audit service as running. Memory, the agent, the scheduler, and voice are still not installed.
+5. `ai-os-init` starts `aios-auditd`, then a login shell. `aios status` reports the audit service as running. The current tree also installs the local model, the skill agent, memory, connectors, voice, and the framebuffer shell.
 
 The development image logs in as root with no password on the serial console. It does not bring up a network. Treat it as a lab image.
 
@@ -127,13 +127,21 @@ The development image logs in as root with no password on the serial console. It
 
 The defconfig `aios_qemu_aarch64_defconfig` selects the Arm GNU AArch64 toolchain (so the image build does not compile GCC), Linux 6.18.7 with the QEMU `virt` board config, BusyBox, an ext4 root filesystem, and `BR2_INIT_NONE` so our init is the only init.
 
+Phase 7 adds two board configs. They select the same userspace packages. CI checks the files and does not build them.
+
+| Defconfig | Board | What it selects |
+| --- | --- | --- |
+| `aios_qemu_aarch64_defconfig` | QEMU aarch64 `virt` | Mainline Linux 6.18.7, virtio disk and console |
+| `aios_rpi5_defconfig` | Raspberry Pi 5 | Raspberry Pi kernel `bcm2712`, in-tree device trees `bcm2712-rpi-5-b` and `bcm2712d0-rpi-5-b`, firmware `config.txt` and `cmdline.txt` |
+| `aios_pc_x86_64_defconfig` | x86-64 PC | Mainline Linux 6.18.7, GRUB for EFI and legacy BIOS, e1000, virtio-net, AHCI, EFI or VESA framebuffer |
+
 ## Targets after phase 1
 
 | Order | Target | What changes |
 | --- | --- | --- |
-| Now | QEMU aarch64 `virt` | This defconfig |
-| Next hardware | QEMU x86_64, if a PC image is needed before Pi 5 | A second defconfig and kernel config |
-| Then | Raspberry Pi 5 | Board files, device tree, boot firmware |
+| Done | QEMU aarch64 `virt` | `aios_qemu_aarch64_defconfig` |
+| Done | Raspberry Pi 5 | `aios_rpi5_defconfig`, board files, device tree name, boot firmware |
+| Done | x86-64 PC | `aios_pc_x86_64_defconfig` and `board/pc/linux.config` |
 | Later | Mainline-Linux phones | A new board config only where mainline already boots |
 
 Userspace stays the same across those targets. An NPU shows up as an accelerator the scheduler may use, not as a requirement to boot.

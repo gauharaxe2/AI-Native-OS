@@ -8,7 +8,7 @@ There is no Android or AOSP userspace, and no GNOME or KDE. A neural processing 
 
 The owner of the project is Gauhar Nadeem.
 
-This tree is **phase 4**. It boots a small aarch64 image, records actions in `aios-auditd`, runs a local model through `aios-modeld`, and turns a request into a registered skill with `aios do`. Cloud inference is an audit stub only.
+This tree is **phase 7**. It has the QEMU aarch64 userspace (init, audit, local model, skills, memory and connectors, voice, and a framebuffer shell) plus board configs for a Raspberry Pi 5 and an x86-64 PC. CI checks those configs. It does not build an image. Cloud inference is an audit stub only. There is no hosted model.
 
 ## Vision
 
@@ -19,7 +19,7 @@ A person should be able to talk to the computer, or type, and have an agent do t
 - Every action the agent takes is visible, attributable, and reversible.
 - The shell is text and voice, not a desktop full of windows.
 
-Phase 2 records actions and can undo the demo file operations. Phase 3 runs a small local model and logs that call. Memory, the agent, and voice are still later.
+Phases 1 through 6 are in this tree: the base image, audit, the local model, skills, memory and connectors, and voice with the framebuffer shell. Phase 7 adds the Raspberry Pi 5 and x86-64 PC board configs. Phones that boot mainline Linux are still later.
 
 ## Architecture
 
@@ -82,15 +82,17 @@ poweroff -f
 
 Images land in `output/images/` (`Image`, `rootfs.ext2`, and a `rootfs.ext4` symlink). The QEMU command is also written in `br2-external/board/qemu-aarch64/readme.txt`.
 
+Two more defconfigs exist and are not built by CI. `DEFCONFIG=aios_rpi5_defconfig` is the Raspberry Pi 5 board. `DEFCONFIG=aios_pc_x86_64_defconfig` is the x86-64 PC board. Notes for each are in `br2-external/board/rpi5/readme.txt` and `br2-external/board/pc/readme.txt`.
+
 ## Roadmap
 
 1. **Phase 1.** Buildroot image, `ai-os-init`, `aios status`, QEMU aarch64 `virt`.
 2. **Permission and audit.** `aios-auditd`, a hash-chained log, allow/ask/deny policy, and undo for the demo file actions. Details are in [docs/audit-and-permissions.md](docs/audit-and-permissions.md).
 3. **Model scheduler.** llama.cpp on CPU, `aios ask` for a local SmolLM2 model, and `model.cloud` as an ask-only audit stub. See [docs/model-scheduler.md](docs/model-scheduler.md).
-4. **Actions and skills (this tree).** A skill registry, `aios do`, and core file, system, note, and text skills. Deletes and bulk moves wait for `aios approve`. See [docs/actions-and-skills.md](docs/actions-and-skills.md).
-5. **Text shell, then voice.** Speech-to-text with whisper.cpp and a text-to-speech path.
-6. **On-device memory.** A personal memory and context service, permissioned, local by default.
-7. **More hardware.** Raspberry Pi 5 board config, then experiments on phones that boot mainline Linux.
+4. **Actions and skills.** A skill registry, `aios do`, and core file, system, note, and text skills. Deletes and bulk moves wait for `aios approve`. See [docs/actions-and-skills.md](docs/actions-and-skills.md).
+5. **Memory and connectors.** On-device memory, plus email, web search, and social connectors through `aios-net`. Sending, posting, and querying wait for approval. See [docs/memory-and-connectors.md](docs/memory-and-connectors.md).
+6. **Voice and framebuffer shell.** whisper.cpp speech-to-text, on-device speech out, and `aios-gui`. See [docs/voice-and-gui.md](docs/voice-and-gui.md).
+7. **More hardware (this tree).** `aios_rpi5_defconfig` and `aios_pc_x86_64_defconfig`. The same userspace as QEMU. Phones that boot mainline Linux are still later. See [docs/architecture.md](docs/architecture.md).
 
 ## Development image
 

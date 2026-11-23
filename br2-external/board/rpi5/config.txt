@@ -1,0 +1,10 @@
+# Raspberry Pi 5 boot firmware config for AI Native OS.
+# The kernel and the device tree are installed beside this file by Buildroot.
+kernel=Image
+arm_64bit=1
+disable_overscan=1
+enable_uart=1
+
+# HDMI display for aios-gui. The Pi 5 device tree is bcm2712-rpi-5-b.
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
