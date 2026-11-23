@@ -31,10 +31,10 @@ The release assets are the compressed files. Sizes and SHA256:
 
 | File | Size | SHA256 |
 | --- | --- | --- |
-| `AI-Native-OS.vdi.xz` | 107 MiB | `573f054ce6ccf7961293eecf8289e85fecaabeaf51b201f9e4a7688e0c0b6ea3` |
-| `AI-Native-OS.ova.xz` | 107 MiB | `d9558ffd0bff945b8899d0f1e053407965c1d11c81c6b9782a580bb070649620` |
+| `AI-Native-OS.vdi.xz` | 104,011,384 bytes | `fd1c009561b4c6f9d6b78e3f5745157dafe66b23830fdd02df50d8ed6709765a` |
+| `AI-Native-OS.ova.xz` | 111,995,124 bytes | `e14c72a44aff5fa54a1de2bc5609a019b69cbf6377fca011e67b59ea344825a1` |
 
-The uncompressed disk is 151 MiB (`AI-Native-OS.vdi`, SHA256 `b8cacd85a7520a2b3fcde4874087a003f8b75ca685706c2783e9a422536befc3`). The uncompressed appliance is 113 MiB (`AI-Native-OS.ova`, SHA256 `23b70f3b17b1c7906a30e4e647c6b496c82329fec89ae45199463cc9d887ccd0`).
+The uncompressed disk is 157,291,520 bytes (`AI-Native-OS.vdi`, SHA256 `b8cacd85a7520a2b3fcde4874087a003f8b75ca685706c2783e9a422536befc3`). The uncompressed appliance is 117,934,080 bytes (`AI-Native-OS.ova`, SHA256 `23b70f3b17b1c7906a30e4e647c6b496c82329fec89ae45199463cc9d887ccd0`).
 
 In PowerShell:
 
