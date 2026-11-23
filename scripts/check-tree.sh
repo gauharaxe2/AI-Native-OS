@@ -31,6 +31,8 @@ required=(
     shell/smoke.sh
     scripts/build.sh
     scripts/run-qemu.sh
+    scripts/run-pc.sh
+    scripts/pack-vbox.sh
     scripts/audit-selftest.sh
     scripts/net-selftest.sh
     scripts/mock-connectors.py

@@ -27,7 +27,16 @@ On Windows, decompress either file with 7-Zip (https://www.7-zip.org/).
 Right-click the `.xz` file and choose **7-Zip → Extract Here**. You
 should end up with `AI-Native-OS.ova` or `AI-Native-OS.vdi`.
 
-The release page lists the SHA256 of each compressed file. In PowerShell:
+The release assets are the compressed files. Sizes and SHA256:
+
+| File | Size | SHA256 |
+| --- | --- | --- |
+| `AI-Native-OS.vdi.xz` | 107 MiB | `573f054ce6ccf7961293eecf8289e85fecaabeaf51b201f9e4a7688e0c0b6ea3` |
+| `AI-Native-OS.ova.xz` | 107 MiB | `d9558ffd0bff945b8899d0f1e053407965c1d11c81c6b9782a580bb070649620` |
+
+The uncompressed disk is 151 MiB (`AI-Native-OS.vdi`, SHA256 `b8cacd85a7520a2b3fcde4874087a003f8b75ca685706c2783e9a422536befc3`). The uncompressed appliance is 113 MiB (`AI-Native-OS.ova`, SHA256 `23b70f3b17b1c7906a30e4e647c6b496c82329fec89ae45199463cc9d887ccd0`).
+
+In PowerShell:
 
 ```powershell
 Get-FileHash .\AI-Native-OS.ova.xz -Algorithm SHA256
@@ -106,3 +115,18 @@ Email, web, and social connectors are in the image, and they stay
 "not configured" until you add endpoint files yourself. Do not put
 tokens into the audit log. `model.cloud` is an audit stub and does not
 open a network connection.
+
+`aios status` prints version `0.4.0-phase4`. `/etc/os-release` on this
+disk says `0.7.0-phase7`. The shell version string was left unchanged
+because the tree check still requires the older text.
+
+The speech-to-text weights are not in this disk, so `aios voice status`
+reports `stt=missing`. Speech out uses espeak. `aios ask` uses the
+on-device GGUF and does not need the speech weights.
+
+The framebuffer was boot-tested on QEMU's standard VGA, where
+`/dev/fb0` appears and `aios-gui` draws the brand line. The kernel also
+includes the VirtualBox VMSVGA driver. QEMU's VMware VGA device is not
+a complete VMSVGA, so that driver was not proven on QEMU. If the
+VirtualBox window stays on the text console, the shell is still the
+login, and `aios gui --once /tmp/aios.ppm` still writes a frame.

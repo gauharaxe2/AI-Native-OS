@@ -19,8 +19,9 @@ output/images/disk-efi.img is the EFI disk. GRUB lives on the FAT system
 partition as EFI/BOOT/bootx64.efi and the kernel command line uses the
 root filesystem UUID as the partition UUID.
 
-Boot either disk with scripts/run-pc.sh. The VirtualBox import steps are
-in docs/VIRTUALBOX.md.
+Boot either disk with scripts/run-pc.sh. scripts/pack-vbox.sh turns
+disk-efi.img into AI-Native-OS.vdi and AI-Native-OS.ova. The VirtualBox
+import steps are in docs/VIRTUALBOX.md.
 
 The kernel enables e1000, e1000e, virtio-net, AHCI/SATA, VESA, EFI, the
 QEMU bochs display, and the VirtualBox VMSVGA driver.
