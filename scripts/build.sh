@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Download pinned Buildroot and build the AI Native OS QEMU image.
+# Download pinned Buildroot and build an AI Native OS image.
+# DEFCONFIG selects the board. The default is the QEMU aarch64 image.
+#   DEFCONFIG=aios_pc_x86_64_defconfig scripts/build.sh
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -46,6 +48,10 @@ if [[ ! -f "$BUILDROOT_DIR/Makefile" ]]; then
 fi
 
 export BR2_DL_DIR="$DL_DIR"
+model="$ROOT/models/SmolLM2-135M-Instruct-Q4_0.gguf"
+if [[ -f "$model" ]]; then
+    export AIOS_MODEL_GGUF="$model"
+fi
 
 make -C "$BUILDROOT_DIR" \
     BR2_EXTERNAL="$EXTERNAL" \

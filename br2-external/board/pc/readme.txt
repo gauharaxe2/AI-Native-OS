@@ -1,18 +1,28 @@
 AI Native OS — x86-64 PC
 
 This defconfig is aios_pc_x86_64_defconfig. CI checks the files. It does
-not build an image, a disk, or a virtual-machine appliance.
+not build the disk.
 
 Userspace matches the QEMU and Raspberry Pi 5 configs. The kernel is
 mainline Linux 6.18.7 with board/pc/linux.config.
 
-Boot firmware selected in the defconfig:
+Build the disks (the on-device GGUF is copied into the rootfs when
+scripts/fetch-model.sh has already downloaded it):
 
-  BR2_TARGET_GRUB2_X86_64_EFI   EFI, the one to turn on
-  BR2_TARGET_GRUB2_I386_PC      legacy BIOS, also selected
+  scripts/fetch-model.sh
+  DEFCONFIG=aios_pc_x86_64_defconfig scripts/build.sh
 
-The kernel enables e1000, e1000e, virtio-net, AHCI/SATA, and an EFI or
-VESA framebuffer. A later image build still has to install GRUB onto a
-disk. This tree does not do that step.
+output/images/disk-bios.img is the legacy GRUB disk. The root partition
+is /dev/sda1 and the kernel is /boot/bzImage.
 
-Suggested lab machine: 2 CPUs, 4 GB RAM, EFI on.
+output/images/disk-efi.img is the EFI disk. GRUB lives on the FAT system
+partition as EFI/BOOT/bootx64.efi and the kernel command line uses the
+root filesystem UUID as the partition UUID.
+
+Boot either disk with scripts/run-pc.sh. The VirtualBox import steps are
+in docs/VIRTUALBOX.md.
+
+The kernel enables e1000, e1000e, virtio-net, AHCI/SATA, VESA, EFI, the
+QEMU bochs display, and the VirtualBox VMSVGA driver.
+
+Suggested lab machine: 2 CPUs, 4 GB RAM, EFI on, SATA disk, e1000 NIC.

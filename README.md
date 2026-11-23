@@ -82,7 +82,7 @@ poweroff -f
 
 Images land in `output/images/` (`Image`, `rootfs.ext2`, and a `rootfs.ext4` symlink). The QEMU command is also written in `br2-external/board/qemu-aarch64/readme.txt`.
 
-Two more defconfigs exist and are not built by CI. `DEFCONFIG=aios_rpi5_defconfig` is the Raspberry Pi 5 board. `DEFCONFIG=aios_pc_x86_64_defconfig` is the x86-64 PC board. Notes for each are in `br2-external/board/rpi5/readme.txt` and `br2-external/board/pc/readme.txt`.
+Two more defconfigs exist and are not built by CI. `DEFCONFIG=aios_rpi5_defconfig` is the Raspberry Pi 5 board. `DEFCONFIG=aios_pc_x86_64_defconfig` builds the x86-64 PC disks (`disk-bios.img` and `disk-efi.img`). Run `scripts/fetch-model.sh` first so the on-device model is inside the PC rootfs. Boot them with `scripts/run-pc.sh`. VirtualBox import steps are in [docs/VIRTUALBOX.md](docs/VIRTUALBOX.md). Board notes are in `br2-external/board/rpi5/readme.txt` and `br2-external/board/pc/readme.txt`.
 
 ## Roadmap
 
@@ -92,7 +92,7 @@ Two more defconfigs exist and are not built by CI. `DEFCONFIG=aios_rpi5_defconfi
 4. **Actions and skills.** A skill registry, `aios do`, and core file, system, note, and text skills. Deletes and bulk moves wait for `aios approve`. See [docs/actions-and-skills.md](docs/actions-and-skills.md).
 5. **Memory and connectors.** On-device memory, plus email, web search, and social connectors through `aios-net`. Sending, posting, and querying wait for approval. See [docs/memory-and-connectors.md](docs/memory-and-connectors.md).
 6. **Voice and framebuffer shell.** whisper.cpp speech-to-text, on-device speech out, and `aios-gui`. See [docs/voice-and-gui.md](docs/voice-and-gui.md).
-7. **More hardware (this tree).** `aios_rpi5_defconfig` and `aios_pc_x86_64_defconfig`. The same userspace as QEMU. Phones that boot mainline Linux are still later. See [docs/architecture.md](docs/architecture.md).
+7. **More hardware (this tree).** `aios_rpi5_defconfig` and `aios_pc_x86_64_defconfig`. The PC defconfig packs a BIOS disk and an EFI disk. Phones that boot mainline Linux are still later. See [docs/architecture.md](docs/architecture.md) and [docs/VIRTUALBOX.md](docs/VIRTUALBOX.md).
 
 ## Development image
 

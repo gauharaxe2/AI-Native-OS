@@ -133,7 +133,7 @@ Phase 7 adds two board configs. They select the same userspace packages. CI chec
 | --- | --- | --- |
 | `aios_qemu_aarch64_defconfig` | QEMU aarch64 `virt` | Mainline Linux 6.18.7, virtio disk and console |
 | `aios_rpi5_defconfig` | Raspberry Pi 5 | Raspberry Pi kernel `bcm2712`, in-tree device trees `bcm2712-rpi-5-b` and `bcm2712d0-rpi-5-b`, firmware `config.txt` and `cmdline.txt` |
-| `aios_pc_x86_64_defconfig` | x86-64 PC | Mainline Linux 6.18.7, GRUB for EFI and legacy BIOS, e1000, virtio-net, AHCI, EFI or VESA framebuffer |
+| `aios_pc_x86_64_defconfig` | x86-64 PC | Mainline Linux 6.18.7, GRUB BIOS disk and GRUB EFI disk, e1000, virtio-net, AHCI, EFI, VESA, and VMSVGA |
 
 ## Targets after phase 1
 
@@ -141,7 +141,7 @@ Phase 7 adds two board configs. They select the same userspace packages. CI chec
 | --- | --- | --- |
 | Done | QEMU aarch64 `virt` | `aios_qemu_aarch64_defconfig` |
 | Done | Raspberry Pi 5 | `aios_rpi5_defconfig`, board files, device tree name, boot firmware |
-| Done | x86-64 PC | `aios_pc_x86_64_defconfig` and `board/pc/linux.config` |
+| Done | x86-64 PC | `aios_pc_x86_64_defconfig`, BIOS and EFI disks, VirtualBox notes in `docs/VIRTUALBOX.md` |
 | Later | Mainline-Linux phones | A new board config only where mainline already boots |
 
 Userspace stays the same across those targets. An NPU shows up as an accelerator the scheduler may use, not as a requirement to boot.

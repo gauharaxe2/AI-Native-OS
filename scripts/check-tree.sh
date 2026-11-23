@@ -50,6 +50,12 @@ required=(
     br2-external/board/rpi5/patches/linux/linux.hash
     br2-external/board/pc/linux.config
     br2-external/board/pc/readme.txt
+    br2-external/board/pc/grub-bios.cfg
+    br2-external/board/pc/grub-efi.cfg
+    br2-external/board/pc/genimage-bios.cfg
+    br2-external/board/pc/genimage-efi.cfg
+    br2-external/board/pc/post-build.sh
+    br2-external/board/pc/post-image.sh
     br2-external/board/pc/patches/linux/linux.hash
     br2-external/board/qemu-aarch64/linux.config
     br2-external/board/qemu-aarch64/busybox.fragment
@@ -163,7 +169,9 @@ for key in \
     'BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.18.7"' \
     'board/pc/linux.config' \
     'BR2_TARGET_GRUB2_I386_PC=y' \
-    'BR2_TARGET_GRUB2_X86_64_EFI=y'
+    'BR2_TARGET_GRUB2_X86_64_EFI=y' \
+    'board/pc/post-image.sh' \
+    'BR2_LINUX_KERNEL_INSTALL_TARGET=y'
 do
     if ! grep -q -F "$key" "$pc"; then
         printf 'check-tree: pc defconfig missing %s\n' "$key" >&2
